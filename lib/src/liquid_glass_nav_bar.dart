@@ -8,6 +8,15 @@ import 'package:flutter/services.dart';
 import 'liquid_glass_settings.dart';
 import 'platform_glass.dart';
 
+/// Placement and item arrangement for [LiquidGlassNavBar].
+enum LiquidGlassNavBarLayout {
+  /// A horizontal dock with labels below icons, suitable for mobile or desktop.
+  bottom,
+
+  /// A vertical sidebar with labels beside icons, suitable for desktop windows.
+  sidebar,
+}
+
 /// Built-in motion styles for the Flutter fallback navigation indicator.
 enum LiquidGlassNavBarAnimationStyle {
   /// Liquid vertical stretching based on travel distance and drag speed.
@@ -87,11 +96,13 @@ class LiquidGlassNavBarAnimationState {
   double get dragSpeed => dragVelocity.abs();
 }
 
-/// A platform-adaptive glass bottom navigation bar.
+/// A platform-adaptive glass bottom navigation bar or desktop sidebar.
 ///
 /// This is a normal layout widget, suitable for `Scaffold.bottomNavigationBar`
 /// and custom shells. Use [LiquidGlassFloatingNavBar] to position it above
 /// content in a [Stack].
+/// Set [layout] to [LiquidGlassNavBarLayout.sidebar] for vertical navigation
+/// in a [Row], or use the floating wrapper for safe-area-aware start placement.
 ///
 /// ```dart
 /// Scaffold(
@@ -122,6 +133,8 @@ class LiquidGlassNavBar extends StatelessWidget {
     required this.currentIndex,
     required this.onTap,
     LiquidGlassSettings? settings,
+    this.layout = LiquidGlassNavBarLayout.bottom,
+    this.sidebarWidth = 240,
     this.height = 64,
     this.borderRadius = const BorderRadius.all(Radius.circular(32)),
     this.activeColor = Colors.white,
@@ -136,9 +149,10 @@ class LiquidGlassNavBar extends StatelessWidget {
   })  : _settings = settings,
         assert(items.length > 1, 'A navigation bar needs at least two items.'),
         assert(currentIndex >= 0 && currentIndex < items.length),
+        assert(sidebarWidth >= 72 && sidebarWidth < double.infinity),
         assert(height > 0);
 
-  /// Items displayed from left to right.
+  /// Items displayed horizontally or from top to bottom in sidebar layout.
   ///
   /// At least two items are required.
   final List<LiquidGlassNavItem> items;
@@ -159,7 +173,21 @@ class LiquidGlassNavBar extends StatelessWidget {
   LiquidGlassSettings get settings =>
       _settings ?? LiquidGlassSettings.matteLight;
 
-  /// Height of the navigation surface in logical pixels.
+  /// Arrangement of destinations. Defaults to the mobile-style bottom dock.
+  ///
+  /// Sidebar layout is available on all platforms and uses [PlatformGlass],
+  /// including native macOS glass. Its height follows its parent constraints
+  /// and it scrolls when destinations exceed the available height.
+  final LiquidGlassNavBarLayout layout;
+
+  /// Width of the sidebar in logical pixels. Must be finite and at least 72.
+  ///
+  /// Set [showLabels] to false for an icon-only rail. Ignored in bottom layout.
+  final double sidebarWidth;
+
+  /// Height of the bottom navigation surface in logical pixels.
+  ///
+  /// Ignored in sidebar layout, where destinations have a minimum height of 56.
   final double height;
 
   /// Shape of the fallback navigation surface.
@@ -174,24 +202,26 @@ class LiquidGlassNavBar extends StatelessWidget {
   /// Base color used for the animated fallback selection indicator.
   final Color indicatorColor;
 
-  /// Whether labels are displayed below icons on both renderers.
+  /// Whether labels appear below bottom-bar icons or beside sidebar icons.
   final bool showLabels;
 
   /// Built-in Flutter fallback indicator animation.
   ///
   /// Ignored when [androidAnimationResolver] is supplied.
+  /// Only applies to bottom layout.
   final LiquidGlassNavBarAnimationStyle androidAnimationStyle;
 
   /// Optional custom Flutter fallback indicator geometry resolver.
   ///
   /// This callback takes precedence over [androidAnimationStyle]. It is ignored
-  /// by the native iOS renderer.
+  /// by the native iOS renderer and sidebar layout.
   final LiquidGlassNavBarAnimationResolver? androidAnimationResolver;
 
   /// Scroll-driven resizing shared by native iOS and fallback desktop/mobile.
   ///
   /// Platform overrides take precedence when supplied. When all three
   /// configuration values are null, scroll-driven resizing is disabled.
+  /// Sidebar layout does not shrink in response to content scrolling.
   final LiquidGlassNavBarScrollConfiguration? scrollConfiguration;
 
   /// Optional native iOS override for [scrollConfiguration].
@@ -203,6 +233,20 @@ class LiquidGlassNavBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final effectiveSettings = LiquidGlassSettings.resolve(context, _settings);
+    if (layout == LiquidGlassNavBarLayout.sidebar) {
+      return _LiquidGlassSidebar(
+        items: items,
+        currentIndex: currentIndex,
+        onTap: onTap,
+        width: sidebarWidth,
+        settings: effectiveSettings,
+        borderRadius: borderRadius,
+        activeColor: activeColor,
+        inactiveColor: inactiveColor,
+        indicatorColor: indicatorColor,
+        showLabels: showLabels,
+      );
+    }
     final isNativeIOS = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
     if (isNativeIOS) {
       return _NativeIOSNavBar(
@@ -242,8 +286,8 @@ class LiquidGlassNavBar extends StatelessWidget {
 
 /// Positions a [LiquidGlassNavBar] above content in a [Stack].
 ///
-/// The wrapper owns horizontal insets and safe-area-aware bottom placement,
-/// while the child remains reusable in normal layouts.
+/// The wrapper owns safe-area-aware bottom or start-side placement according
+/// to the child's [LiquidGlassNavBar.layout].
 class LiquidGlassFloatingNavBar extends StatelessWidget {
   /// Creates a floating placement wrapper for [child].
   const LiquidGlassFloatingNavBar({
@@ -251,10 +295,12 @@ class LiquidGlassFloatingNavBar extends StatelessWidget {
     required this.child,
     this.horizontalPadding = 20,
     this.bottomPadding = 16,
+    this.topPadding = 16,
     this.iosBottomPadding = 0,
     this.respectSafeArea = true,
   })  : assert(horizontalPadding >= 0),
         assert(bottomPadding >= 0),
+        assert(topPadding >= 0),
         assert(iosBottomPadding >= 0);
 
   /// Navigation bar surface to position.
@@ -266,12 +312,15 @@ class LiquidGlassFloatingNavBar extends StatelessWidget {
   /// Spacing above the safe area on Android and other fallback platforms.
   final double bottomPadding;
 
+  /// Spacing below the top safe area for sidebar layout.
+  final double topPadding;
+
   /// Spacing above the safe area on native iOS.
   ///
   /// iOS defaults to zero because its home-indicator safe area is already tall.
   final double iosBottomPadding;
 
-  /// Whether to include the device's bottom safe-area inset.
+  /// Whether to include safe-area insets on the placement edges.
   final bool respectSafeArea;
 
   @override
@@ -279,11 +328,134 @@ class LiquidGlassFloatingNavBar extends StatelessWidget {
     final isNativeIOS = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
     final safeBottom =
         respectSafeArea ? MediaQuery.paddingOf(context).bottom : 0.0;
+    if (child.layout == LiquidGlassNavBarLayout.sidebar) {
+      final padding =
+          respectSafeArea ? MediaQuery.paddingOf(context) : EdgeInsets.zero;
+      final safeStart = Directionality.of(context) == TextDirection.ltr
+          ? padding.left
+          : padding.right;
+      return PositionedDirectional(
+        start: safeStart + horizontalPadding,
+        top: padding.top + topPadding,
+        bottom: safeBottom + bottomPadding,
+        width: child.sidebarWidth,
+        child: child,
+      );
+    }
     return Positioned(
       left: horizontalPadding,
       right: horizontalPadding,
       bottom: safeBottom + (isNativeIOS ? iosBottomPadding : bottomPadding),
       child: child,
+    );
+  }
+}
+
+class _LiquidGlassSidebar extends StatelessWidget {
+  const _LiquidGlassSidebar({
+    required this.items,
+    required this.currentIndex,
+    required this.onTap,
+    required this.width,
+    required this.settings,
+    required this.borderRadius,
+    required this.activeColor,
+    required this.inactiveColor,
+    required this.indicatorColor,
+    required this.showLabels,
+  });
+
+  final List<LiquidGlassNavItem> items;
+  final int currentIndex;
+  final ValueChanged<int> onTap;
+  final double width;
+  final LiquidGlassSettings settings;
+  final BorderRadius borderRadius;
+  final Color activeColor;
+  final Color inactiveColor;
+  final Color indicatorColor;
+  final bool showLabels;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: width,
+      child: PlatformGlass(
+        settings: settings,
+        borderRadius: borderRadius,
+        useSharedBackdrop: false,
+        child: FocusTraversalGroup(
+          child: ListView.separated(
+            primary: false,
+            shrinkWrap: true,
+            padding: const EdgeInsets.all(8),
+            itemCount: items.length,
+            separatorBuilder: (context, index) => const SizedBox(height: 4),
+            itemBuilder: (context, index) {
+              final item = items[index];
+              final selected = index == currentIndex;
+              final color = selected ? activeColor : inactiveColor;
+              return Semantics(
+                selected: selected,
+                label: item.label,
+                value: item.badge != null && item.badge! > 0
+                    ? '${item.badge}'
+                    : null,
+                child: Tooltip(
+                  message: item.label,
+                  excludeFromSemantics: true,
+                  child: TextButton(
+                    onPressed: () => onTap(index),
+                    style: TextButton.styleFrom(
+                      foregroundColor: color,
+                      backgroundColor:
+                          selected ? indicatorColor : Colors.transparent,
+                      minimumSize: const Size(48, 56),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 12,
+                      ),
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(16),
+                      ),
+                      animationDuration: MediaQuery.disableAnimationsOf(context)
+                          ? Duration.zero
+                          : const Duration(milliseconds: 220),
+                    ),
+                    child: ExcludeSemantics(
+                      child: Row(
+                        mainAxisAlignment: showLabels
+                            ? MainAxisAlignment.start
+                            : MainAxisAlignment.center,
+                        children: [
+                          _NavItemIcon(
+                              item: item, isActive: selected, color: color),
+                          if (showLabels) ...[
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                item.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontWeight: selected
+                                      ? FontWeight.w600
+                                      : FontWeight.w400,
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ),
     );
   }
 }
@@ -1032,64 +1204,106 @@ class _DockItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final color = isActive ? activeColor : inactiveColor;
-    final icon = isActive ? (item.activeIcon ?? item.icon) : item.icon;
-    return GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      onTap: onTap,
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              AnimatedScale(
-                duration: const Duration(milliseconds: 220),
-                curve: Curves.easeOutCubic,
-                scale: isActive ? 1.08 : 1,
-                child: IconTheme(
-                  data: IconThemeData(color: color, size: 25),
-                  child: DefaultTextStyle.merge(
-                    style: TextStyle(color: color),
-                    child: icon,
-                  ),
-                ),
-              ),
-              if (item.badge != null && item.badge! > 0)
-                Positioned(
-                  top: -5,
-                  right: -9,
-                  child: Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: const BoxDecoration(
-                      color: Colors.red,
-                      shape: BoxShape.circle,
-                    ),
-                    child: Text(
-                      '${item.badge}',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 9,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          if (showLabel) ...[
-            const SizedBox(height: 3),
-            AnimatedDefaultTextStyle(
-              duration: const Duration(milliseconds: 220),
-              style: TextStyle(
-                color: color,
-                fontSize: 10,
-                fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
-              ),
-              child: Text(item.label),
+    final content = Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        _NavItemIcon(item: item, isActive: isActive, color: color),
+        if (showLabel) ...[
+          const SizedBox(height: 3),
+          AnimatedDefaultTextStyle(
+            duration: const Duration(milliseconds: 220),
+            style: TextStyle(
+              color: color,
+              fontSize: 10,
+              fontWeight: isActive ? FontWeight.w600 : FontWeight.w400,
             ),
-          ],
+            child: Text(item.label),
+          ),
         ],
+      ],
+    );
+    if (defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS) {
+      return GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onTap,
+        child: content,
+      );
+    }
+    return Semantics(
+      selected: isActive,
+      label: item.label,
+      value: item.badge != null && item.badge! > 0 ? '${item.badge}' : null,
+      child: Tooltip(
+        message: item.label,
+        triggerMode: TooltipTriggerMode.manual,
+        excludeFromSemantics: true,
+        child: TextButton(
+          onPressed: onTap,
+          style: TextButton.styleFrom(
+            foregroundColor: color,
+            padding: EdgeInsets.zero,
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            shape: const StadiumBorder(),
+          ),
+          child: ExcludeSemantics(child: content),
+        ),
       ),
+    );
+  }
+}
+
+class _NavItemIcon extends StatelessWidget {
+  const _NavItemIcon({
+    required this.item,
+    required this.isActive,
+    required this.color,
+  });
+
+  final LiquidGlassNavItem item;
+  final bool isActive;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final icon = isActive ? (item.activeIcon ?? item.icon) : item.icon;
+    return Stack(
+      clipBehavior: Clip.none,
+      children: [
+        AnimatedScale(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          scale: isActive ? 1.08 : 1,
+          child: IconTheme(
+            data: IconThemeData(color: color, size: 25),
+            child: DefaultTextStyle.merge(
+              style: TextStyle(color: color),
+              child: icon,
+            ),
+          ),
+        ),
+        if (item.badge != null && item.badge! > 0)
+          Positioned(
+            top: -5,
+            right: -9,
+            child: Container(
+              padding: const EdgeInsets.all(3),
+              decoration: const BoxDecoration(
+                color: Colors.red,
+                shape: BoxShape.circle,
+              ),
+              child: Text(
+                '${item.badge}',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 9,
+                  fontWeight: FontWeight.bold,
+                ),
+              ),
+            ),
+          ),
+      ],
     );
   }
 }
@@ -1121,7 +1335,7 @@ class LiquidGlassNavItem {
   /// When omitted, [icon] is reused.
   final Widget? activeIcon;
 
-  /// Text displayed below the icon when the bar shows labels.
+  /// Text displayed below or beside the icon when the bar shows labels.
   final String label;
 
   /// Optional badge count.

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_liquid_glass_kit/flutter_liquid_glass_kit.dart';
 
@@ -77,84 +78,101 @@ class _GlassShowcaseState extends State<GlassShowcase> {
         tintColor: const Color(0xFF9333EA),
         tintOpacity: 0.3,
       ),
-
       child: Scaffold(
-        body: Stack(
-          fit: StackFit.expand,
-          children: [
-            const DemoBackground(),
-            SafeArea(
-              bottom: false,
-              child: PageView(
-                controller: _pageController,
-                onPageChanged: _onPageChanged,
-                children: [
-                  ShowcasePage(
-                    loading: _loading,
-                    onToggleLoading: _runLoadingDemo,
-                  ),
-                  const SearchPage(),
-                  const SavedPage(),
-                  const ProfilePage(),
-                ],
-              ),
-            ),
-            LiquidGlassFloatingNavBar(
-              child: LiquidGlassNavBar(
-                currentIndex: _navIndex,
-                onTap: _setNavIndex,
-                androidAnimationStyle: LiquidGlassNavBarAnimationStyle.smooth,
-                scrollConfiguration:
-                    const LiquidGlassNavBarScrollConfiguration(),
-                androidScrollConfiguration:
-                    const LiquidGlassNavBarScrollConfiguration(
-                      collapsedScale: 0.85,
-                      collapseThreshold: 20,
-                      animationDuration: Duration(milliseconds: 500),
+        body: LayoutBuilder(
+          builder: (context, constraints) {
+            final isDesktop =
+                !kIsWeb &&
+                (defaultTargetPlatform == TargetPlatform.macOS ||
+                    defaultTargetPlatform == TargetPlatform.windows);
+            final useSidebar = isDesktop && constraints.maxWidth >= 900;
+            return Stack(
+              fit: StackFit.expand,
+              children: [
+                const DemoBackground(),
+                SafeArea(
+                  bottom: false,
+                  child: Padding(
+                    padding: EdgeInsetsDirectional.only(
+                      start: useSidebar ? 280 : 0,
                     ),
-                items: const [
-                  LiquidGlassNavItem(
-                    icon: Icon(Icons.home_outlined),
-                    activeIcon: Icon(Icons.home),
-                    label: 'Home',
-                    iosSystemImage: 'house',
-                    iosSelectedSystemImage: 'house.fill',
+                    child: PageView(
+                      controller: _pageController,
+                      onPageChanged: _onPageChanged,
+                      children: [
+                        ShowcasePage(
+                          loading: _loading,
+                          onToggleLoading: _runLoadingDemo,
+                        ),
+                        const SearchPage(),
+                        const SavedPage(),
+                        const ProfilePage(),
+                      ],
+                    ),
                   ),
-                  LiquidGlassNavItem(
-                    icon: SizedBox.square(
-                      dimension: 25,
-                      child: Center(
-                        child: Text(
-                          'S',
-                          style: TextStyle(
-                            fontSize: 18,
-                            fontWeight: FontWeight.w800,
+                ),
+                LiquidGlassFloatingNavBar(
+                  child: LiquidGlassNavBar(
+                    layout: useSidebar
+                        ? LiquidGlassNavBarLayout.sidebar
+                        : LiquidGlassNavBarLayout.bottom,
+                    currentIndex: _navIndex,
+                    onTap: _setNavIndex,
+                    androidAnimationStyle:
+                        LiquidGlassNavBarAnimationStyle.smooth,
+                    scrollConfiguration:
+                        const LiquidGlassNavBarScrollConfiguration(),
+                    androidScrollConfiguration:
+                        const LiquidGlassNavBarScrollConfiguration(
+                          collapsedScale: 0.85,
+                          collapseThreshold: 20,
+                          animationDuration: Duration(milliseconds: 500),
+                        ),
+                    items: const [
+                      LiquidGlassNavItem(
+                        icon: Icon(Icons.home_outlined),
+                        activeIcon: Icon(Icons.home),
+                        label: 'Home',
+                        iosSystemImage: 'house',
+                        iosSelectedSystemImage: 'house.fill',
+                      ),
+                      LiquidGlassNavItem(
+                        icon: SizedBox.square(
+                          dimension: 25,
+                          child: Center(
+                            child: Text(
+                              'S',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
                           ),
                         ),
+                        label: 'Search',
+                        badge: 3,
+                        iosSystemImage: 'magnifyingglass',
                       ),
-                    ),
-                    label: 'Search',
-                    badge: 3,
-                    iosSystemImage: 'magnifyingglass',
+                      LiquidGlassNavItem(
+                        icon: Icon(Icons.favorite_outline),
+                        activeIcon: Icon(Icons.favorite),
+                        label: 'Saved',
+                        iosSystemImage: 'heart',
+                        iosSelectedSystemImage: 'heart.fill',
+                      ),
+                      LiquidGlassNavItem(
+                        icon: Icon(Icons.person_outline),
+                        activeIcon: Icon(Icons.person),
+                        label: 'Profile',
+                        iosSystemImage: 'person',
+                        iosSelectedSystemImage: 'person.fill',
+                      ),
+                    ],
                   ),
-                  LiquidGlassNavItem(
-                    icon: Icon(Icons.favorite_outline),
-                    activeIcon: Icon(Icons.favorite),
-                    label: 'Saved',
-                    iosSystemImage: 'heart',
-                    iosSelectedSystemImage: 'heart.fill',
-                  ),
-                  LiquidGlassNavItem(
-                    icon: Icon(Icons.person_outline),
-                    activeIcon: Icon(Icons.person),
-                    label: 'Profile',
-                    iosSystemImage: 'person',
-                    iosSelectedSystemImage: 'person.fill',
-                  ),
-                ],
-              ),
-            ),
-          ],
+                ),
+              ],
+            );
+          },
         ),
       ),
     );

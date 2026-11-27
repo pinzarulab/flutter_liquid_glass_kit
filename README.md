@@ -132,6 +132,50 @@ The floating wrapper applies horizontal padding and includes the bottom safe
 area by default. Set `respectSafeArea: false` only when an ancestor already
 handles it.
 
+#### Desktop sidebar and bottom layouts
+
+On Windows and macOS, use `layout: LiquidGlassNavBarLayout.sidebar` for a
+vertical sidebar, or keep `LiquidGlassNavBarLayout.bottom` (the default) for
+the same horizontal dock used on mobile. Both use native glass on macOS and
+the Flutter glass renderer on Windows.
+
+```dart
+Row(
+  children: [
+    SafeArea(
+      minimum: const EdgeInsets.all(16),
+      child: LiquidGlassNavBar(
+        layout: LiquidGlassNavBarLayout.sidebar,
+        sidebarWidth: 240,
+        currentIndex: currentIndex,
+        onTap: (index) => setState(() => currentIndex = index),
+        items: items,
+      ),
+    ),
+    Expanded(child: pages[currentIndex]),
+  ],
+)
+```
+
+Sidebar labels appear beside icons. Set `showLabels: false` and
+`sidebarWidth: 72` for an icon-only rail with tooltips. Destinations support
+mouse clicks, keyboard focus and activation, active icons, and badges. The
+sidebar follows its parent's height constraints and scrolls in short windows;
+give the `Row` a bounded height to keep navigation within the window.
+
+`LiquidGlassFloatingNavBar` also accepts a sidebar child. It positions it at
+the directional start (left in LTR, right in RTL), using `horizontalPadding`,
+`topPadding`, and `bottomPadding` plus safe-area insets. Reserve space for it
+in the page content if overlap is unwanted. `iosBottomPadding` only applies
+to bottom layout.
+
+Choose the layout with a `LayoutBuilder` in your app shell based on available
+window width. The example uses a sidebar in macOS/Windows windows at least
+900 logical pixels wide and a bottom dock in smaller windows. The package
+keeps this choice explicit so apps can retain either layout at any width.
+`height`, scroll-driven resizing, and dock indicator animation settings only
+apply to bottom layout.
+
 On the Flutter fallback, users can hold and drag the selection indicator. Icons
 and labels preview the item under the indicator, but navigation occurs only
 after release. Cancelling restores the current item. During horizontal dragging,

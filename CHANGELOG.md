@@ -1,3 +1,10 @@
+## 2.1.0
+
+- Add `LiquidGlassNavBarLayout.sidebar` for vertical desktop navigation alongside the existing mobile-style bottom layout, with native macOS glass and the Windows Flutter renderer.
+- Add configurable sidebar width, scrollable destinations, selected icons, badges, tooltips, and keyboard-accessible navigation in both layouts.
+- Make `LiquidGlassFloatingNavBar` position sidebars at the directional start with safe-area-aware top, bottom, and side spacing.
+- Adapt the example app to use a sidebar in wide macOS and Windows windows and a bottom bar in compact windows.
+
 ## 2.0.1
 
 - Add `LiquidGlassRouteObserver` to switch covered native glass backgrounds to Flutter while sheets, dialogs, or pages are visible and restore native glass after their exit transitions.

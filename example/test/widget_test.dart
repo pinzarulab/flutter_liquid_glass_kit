@@ -12,6 +12,40 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:example/app.dart';
 
 void main() {
+  testWidgets(
+    'desktop resize changes layout while preserving selection',
+    (tester) async {
+      tester.view.physicalSize = const Size(1200, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      await tester.pumpWidget(const MyApp());
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<LiquidGlassNavBar>(find.byType(LiquidGlassNavBar)).layout,
+        LiquidGlassNavBarLayout.sidebar,
+      );
+
+      await tester.tap(find.text('Saved'));
+      await tester.pumpAndSettle();
+      expect(find.text('Saved Surfaces'), findsOneWidget);
+
+      tester.view.physicalSize = const Size(600, 800);
+      await tester.pumpAndSettle();
+      final navBar = tester.widget<LiquidGlassNavBar>(
+        find.byType(LiquidGlassNavBar),
+      );
+      expect(navBar.layout, LiquidGlassNavBarLayout.bottom);
+      expect(navBar.currentIndex, 2);
+      expect(find.text('Saved Surfaces'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.macOS,
+      TargetPlatform.windows,
+    }),
+  );
+
   testWidgets('renders the Liquid Glass showcase', (WidgetTester tester) async {
     await tester.pumpWidget(const MyApp());
 

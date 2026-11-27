@@ -957,7 +957,7 @@ void main() {
     await tester.pumpAndSettle();
   }, variant: TargetPlatformVariant.only(TargetPlatform.android));
 
-  testWidgets('holding the Android nav indicator expands it', (tester) async {
+  testWidgets('holding the fallback nav indicator expands it', (tester) async {
     var selectedIndex = 0;
 
     await tester.pumpWidget(
@@ -992,7 +992,12 @@ void main() {
 
     await gesture.up();
     await tester.pumpAndSettle();
-  }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+  },
+      variant: const TargetPlatformVariant({
+        TargetPlatform.android,
+        TargetPlatform.macOS,
+        TargetPlatform.windows,
+      }));
 
   testWidgets('cancelling an Android nav drag restores the current item', (
     tester,
