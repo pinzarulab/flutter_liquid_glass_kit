@@ -1,3 +1,7 @@
+## 2.2.1
+
+- Fix the non working onTap in some specific cases. 
+
 ## 2.2.0
 
 - Add `separateLastItem` and `splitGap` for a separate final destination surface, preserving global selection across bottom bars and sidebars; use UIKit's prominent-tab presentation in adaptive iOS navigation on iOS 27+.

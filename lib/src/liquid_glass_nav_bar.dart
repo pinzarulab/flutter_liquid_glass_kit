@@ -568,6 +568,7 @@ class _LiquidGlassAdaptiveNavigationState
           hitTestBehavior: PlatformViewHitTestBehavior.translucent,
           creationParams: _nativeParameters(context),
           creationParamsCodec: const StandardMessageCodec(),
+          gestureBlockingPolicy: UiKitViewGestureBlockingPolicy.doNotBlockGesture,
           onPlatformViewCreated: (id) {
             final channel =
                 MethodChannel('flutter_liquid_glass_kit/system_navigation_$id');
