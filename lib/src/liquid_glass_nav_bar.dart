@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 
 import 'liquid_glass_settings.dart';
@@ -15,6 +16,15 @@ enum LiquidGlassNavBarLayout {
 
   /// A vertical sidebar with labels beside icons, suitable for desktop windows.
   sidebar,
+}
+
+/// Whether a Flutter navigation surface floats or meets the window edge.
+enum LiquidGlassNavBarAttachment {
+  /// An inset surface with rounded corners.
+  floating,
+
+  /// A flush surface with square outer corners and no drop shadow.
+  attached,
 }
 
 /// Built-in motion styles for the Flutter fallback navigation indicator.
@@ -134,22 +144,27 @@ class LiquidGlassNavBar extends StatelessWidget {
     required this.onTap,
     LiquidGlassSettings? settings,
     this.layout = LiquidGlassNavBarLayout.bottom,
+    this.attachment = LiquidGlassNavBarAttachment.floating,
     this.sidebarWidth = 240,
     this.height = 64,
-    this.borderRadius = const BorderRadius.all(Radius.circular(32)),
+    BorderRadius? borderRadius,
     this.activeColor = Colors.white,
     this.inactiveColor = const Color(0x99FFFFFF),
     this.indicatorColor = const Color(0x33FFFFFF),
     this.showLabels = true,
+    this.separateLastItem = false,
+    this.splitGap = 12,
     this.androidAnimationStyle = LiquidGlassNavBarAnimationStyle.liquid,
     this.androidAnimationResolver,
     this.scrollConfiguration,
     this.iosScrollConfiguration,
     this.androidScrollConfiguration,
   })  : _settings = settings,
+        _borderRadius = borderRadius,
         assert(items.length > 1, 'A navigation bar needs at least two items.'),
         assert(currentIndex >= 0 && currentIndex < items.length),
         assert(sidebarWidth >= 72 && sidebarWidth < double.infinity),
+        assert(splitGap >= 0 && splitGap < double.infinity),
         assert(height > 0);
 
   /// Items displayed horizontally or from top to bottom in sidebar layout.
@@ -180,6 +195,10 @@ class LiquidGlassNavBar extends StatelessWidget {
   /// and it scrolls when destinations exceed the available height.
   final LiquidGlassNavBarLayout layout;
 
+  /// Floating or edge-attached presentation on Flutter renderers.
+  /// Native adaptive iOS navigation follows the system presentation.
+  final LiquidGlassNavBarAttachment attachment;
+
   /// Width of the sidebar in logical pixels. Must be finite and at least 72.
   ///
   /// Set [showLabels] to false for an icon-only rail. Ignored in bottom layout.
@@ -190,8 +209,16 @@ class LiquidGlassNavBar extends StatelessWidget {
   /// Ignored in sidebar layout, where destinations have a minimum height of 56.
   final double height;
 
-  /// Shape of the fallback navigation surface.
-  final BorderRadius borderRadius;
+  final BorderRadius? _borderRadius;
+
+  /// Surface shape: 20 for a floating sidebar, 32 for a bottom dock, and zero
+  /// for attached navigation, unless explicitly overridden.
+  BorderRadius get borderRadius =>
+      _borderRadius ??
+      (attachment == LiquidGlassNavBarAttachment.attached
+          ? BorderRadius.zero
+          : BorderRadius.circular(
+              layout == LiquidGlassNavBarLayout.sidebar ? 20 : 32));
 
   /// Color inherited by the selected icon, widget, and label.
   final Color activeColor;
@@ -204,6 +231,16 @@ class LiquidGlassNavBar extends StatelessWidget {
 
   /// Whether labels appear below bottom-bar icons or beside sidebar icons.
   final bool showLabels;
+
+  /// Gives the final destination its own glass surface.
+  ///
+  /// Flutter bottom bars separate it at the directional end; sidebars place
+  /// it below the main group. Adaptive iOS uses UIKit's prominent-tab treatment
+  /// on iOS 27 and later, retaining standard grouped tabs on older systems.
+  final bool separateLastItem;
+
+  /// Gap between split Flutter surfaces. UIKit manages its own spacing.
+  final double splitGap;
 
   /// Built-in Flutter fallback indicator animation.
   ///
@@ -230,29 +267,116 @@ class LiquidGlassNavBar extends StatelessWidget {
   /// Optional Android override for [scrollConfiguration].
   final LiquidGlassNavBarScrollConfiguration? androidScrollConfiguration;
 
+  LiquidGlassNavBar _withLayout(
+    LiquidGlassNavBarLayout value, {
+    bool? showLabels,
+  }) {
+    return LiquidGlassNavBar(
+      key: key,
+      items: items,
+      currentIndex: currentIndex,
+      onTap: onTap,
+      settings: _settings,
+      layout: value,
+      attachment: attachment,
+      sidebarWidth: sidebarWidth,
+      height: height,
+      borderRadius: _borderRadius,
+      activeColor: activeColor,
+      inactiveColor: inactiveColor,
+      indicatorColor: indicatorColor,
+      showLabels: showLabels ?? this.showLabels,
+      separateLastItem: separateLastItem,
+      splitGap: splitGap,
+      androidAnimationStyle: androidAnimationStyle,
+      androidAnimationResolver: androidAnimationResolver,
+      scrollConfiguration: scrollConfiguration,
+      iosScrollConfiguration: iosScrollConfiguration,
+      androidScrollConfiguration: androidScrollConfiguration,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
+    if (!separateLastItem) {
+      return _buildSurface(context, items, currentIndex, onTap);
+    }
+    final lastIndex = items.length - 1;
+    final main = _buildSurface(
+      context,
+      items.sublist(0, lastIndex),
+      currentIndex == lastIndex ? 0 : currentIndex,
+      onTap,
+      selectionVisible: currentIndex != lastIndex,
+    );
+    final last = _buildSurface(
+        context, [items.last], 0, (_) => onTap(lastIndex),
+        selectionVisible: currentIndex == lastIndex);
+    if (layout == LiquidGlassNavBarLayout.bottom) {
+      return Row(children: [
+        Expanded(child: main),
+        SizedBox(width: splitGap),
+        SizedBox(width: height, child: last),
+      ]);
+    }
+    return LayoutBuilder(builder: (context, constraints) {
+      final lastHeight = constraints.hasBoundedHeight
+          ? math.min(72.0, constraints.maxHeight)
+          : 72.0;
+      final gap = constraints.hasBoundedHeight
+          ? math.min(
+              splitGap, math.max(0.0, constraints.maxHeight - lastHeight))
+          : splitGap;
+      return SizedBox(
+          width: sidebarWidth,
+          child: Column(
+            mainAxisSize: constraints.hasBoundedHeight
+                ? MainAxisSize.max
+                : MainAxisSize.min,
+            children: [
+              if (constraints.hasBoundedHeight) Expanded(child: main) else main,
+              SizedBox(height: gap),
+              SizedBox(height: lastHeight, child: last),
+            ],
+          ));
+    });
+  }
+
+  Widget _buildSurface(
+      BuildContext context,
+      List<LiquidGlassNavItem> groupItems,
+      int groupIndex,
+      ValueChanged<int> onSelect,
+      {bool selectionVisible = true}) {
     final effectiveSettings = LiquidGlassSettings.resolve(context, _settings);
+    final isDesktop = defaultTargetPlatform == TargetPlatform.macOS ||
+        defaultTargetPlatform == TargetPlatform.windows ||
+        defaultTargetPlatform == TargetPlatform.linux;
+    final navSettings =
+        isDesktop || attachment == LiquidGlassNavBarAttachment.attached
+            ? effectiveSettings.copyWith(shadowOpacity: 0)
+            : effectiveSettings;
     if (layout == LiquidGlassNavBarLayout.sidebar) {
       return _LiquidGlassSidebar(
-        items: items,
-        currentIndex: currentIndex,
-        onTap: onTap,
+        items: groupItems,
+        currentIndex: selectionVisible ? groupIndex : -1,
+        onTap: onSelect,
         width: sidebarWidth,
-        settings: effectiveSettings,
+        settings: navSettings,
         borderRadius: borderRadius,
         activeColor: activeColor,
         inactiveColor: inactiveColor,
         indicatorColor: indicatorColor,
         showLabels: showLabels,
+        attached: attachment == LiquidGlassNavBarAttachment.attached,
       );
     }
     final isNativeIOS = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
     if (isNativeIOS) {
       return _NativeIOSNavBar(
-        items: items,
-        currentIndex: currentIndex,
-        onTap: onTap,
+        items: groupItems,
+        currentIndex: selectionVisible ? groupIndex : -1,
+        onTap: onSelect,
         height: height,
         settings: effectiveSettings,
         activeColor: activeColor,
@@ -263,11 +387,12 @@ class LiquidGlassNavBar extends StatelessWidget {
       );
     }
     return _LiquidGlassDock(
-      items: items,
-      currentIndex: currentIndex,
-      onTap: onTap,
+      items: groupItems,
+      currentIndex: groupIndex,
+      onTap: onSelect,
+      selectionVisible: selectionVisible,
       height: height,
-      settings: effectiveSettings,
+      settings: navSettings,
       borderRadius: borderRadius,
       activeColor: activeColor,
       inactiveColor: inactiveColor,
@@ -280,6 +405,304 @@ class LiquidGlassNavBar extends StatelessWidget {
           : defaultTargetPlatform == TargetPlatform.android
               ? androidScrollConfiguration ?? scrollConfiguration
               : scrollConfiguration,
+    );
+  }
+}
+
+/// Uses a standard native iOS tab bar or adaptive Flutter navigation.
+///
+/// Place in a bounded page body, such as `Scaffold.body`. On iOS, UIKit's
+/// tab-bar controller owns placement, glass, corner radii and content insets.
+/// It adapts to Duo poses and places vertical tabs beneath the system controls.
+///
+/// Elsewhere, [contentMaxWidth] and [contentAlignment] determine content bounds.
+/// Navigation uses the larger free side margin when it fits; ties prefer the
+/// directional start. Otherwise a bottom bar is used. [LiquidGlassNavBar.attachment]
+/// chooses inset floating or edge-attached Flutter navigation.
+///
+/// ```dart
+/// LiquidGlassAdaptiveNavigation(
+///   contentMaxWidth: 560,
+///   sidebarShowLabels: false,
+///   navigationBar: LiquidGlassNavBar(
+///     sidebarWidth: 72,
+///     currentIndex: index,
+///     onTap: selectPage,
+///     items: items,
+///   ),
+///   body: pages[index],
+/// )
+/// ```
+class LiquidGlassAdaptiveNavigation extends StatefulWidget {
+  /// Creates an adaptive content and navigation layout.
+  const LiquidGlassAdaptiveNavigation({
+    super.key,
+    required this.body,
+    required this.navigationBar,
+    this.contentMaxWidth = 560,
+    this.contentAlignment = Alignment.center,
+    this.sidebarShowLabels,
+    this.margin = 16,
+    this.gap = 16,
+    this.respectSafeArea = true,
+  })  : assert(contentMaxWidth > 0 && contentMaxWidth < double.infinity),
+        assert(margin >= 0 && margin < double.infinity),
+        assert(gap >= 0 && gap < double.infinity);
+
+  /// Page content. Its state is retained when navigation changes placement.
+  final Widget body;
+
+  /// Controlled navigation appearance and destinations.
+  ///
+  /// On iOS, SF Symbols, labels, badges and selection are supplied to the
+  /// system tab controller; UIKit owns its appearance and placement.
+  /// Elsewhere, [LiquidGlassNavBar.layout] is resolved by this wrapper and the
+  /// remaining appearance options are preserved.
+  final LiquidGlassNavBar navigationBar;
+
+  /// Maximum content width before leftover horizontal space becomes available.
+  final double contentMaxWidth;
+
+  /// Horizontal content alignment. Vertical alignment has no effect.
+  ///
+  /// For example, [AlignmentDirectional.centerStart] leaves more room on the
+  /// opposite side. Values outside the available space are clamped.
+  final AlignmentGeometry contentAlignment;
+
+  /// Optional sidebar-only label visibility; bottom labels stay unchanged.
+  ///
+  /// Applies to Flutter sidebars. UIKit manages label visibility on iOS.
+  /// When omitted, [LiquidGlassNavBar.showLabels] applies to both Flutter layouts.
+  final bool? sidebarShowLabels;
+
+  /// Spacing inside the safe app window on all four edges.
+  final double margin;
+
+  /// Minimum spacing between content and navigation.
+  final double gap;
+
+  /// Whether to exclude safe-area padding. Keyboard insets are always excluded.
+  final bool respectSafeArea;
+
+  @override
+  State<LiquidGlassAdaptiveNavigation> createState() =>
+      _LiquidGlassAdaptiveNavigationState();
+}
+
+class _LiquidGlassAdaptiveNavigationState
+    extends State<LiquidGlassAdaptiveNavigation> {
+  MethodChannel? _nativeChannel;
+  Rect? _nativeContentFrame;
+
+  bool get _isNativeIOS =>
+      !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
+
+  Map<String, Object?> _nativeParameters(BuildContext context) => {
+        'currentIndex': widget.navigationBar.currentIndex,
+        'separateLastItem': widget.navigationBar.separateLastItem,
+        'dark': Theme.of(context).brightness == Brightness.dark,
+        'items': [
+          for (final item in widget.navigationBar.items)
+            {
+              'label': item.label,
+              'badge': item.badge,
+              'iosSystemImage': item.iosSystemImage,
+              'iosSelectedSystemImage': item.iosSelectedSystemImage,
+            },
+        ],
+      };
+
+  @override
+  void didUpdateWidget(covariant LiquidGlassAdaptiveNavigation oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _nativeChannel?.invokeMethod<void>('update', _nativeParameters(context));
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _nativeChannel?.invokeMethod<void>('update', _nativeParameters(context));
+  }
+
+  @override
+  void dispose() {
+    _nativeChannel?.setMethodCallHandler(null);
+    super.dispose();
+  }
+
+  Widget _buildNativeIOS(BuildContext context) {
+    return LayoutBuilder(builder: (context, constraints) {
+      final media = MediaQuery.of(context);
+      final bounds = Offset.zero & constraints.biggest;
+      final safe = media.padding.deflateRect(bounds);
+      final content = (_nativeContentFrame ?? safe).intersect(bounds);
+      final width = math.min(widget.contentMaxWidth,
+          math.max(0.0, content.width - widget.margin * 2));
+      final alignment =
+          widget.contentAlignment.resolve(Directionality.of(context));
+      final bodyBounds = Rect.fromLTWH(
+        content.left +
+            widget.margin +
+            (content.width - widget.margin * 2 - width) *
+                ((alignment.x.clamp(-1.0, 1.0) + 1) / 2),
+        content.top + widget.margin,
+        width,
+        math.max(0.0, content.height - widget.margin * 2),
+      );
+      return Stack(fit: StackFit.expand, children: [
+        Positioned.fromRect(
+          rect: bodyBounds,
+          child: ClipRect(
+              child: MediaQuery(
+            data: media.removePadding(
+                removeLeft: true,
+                removeTop: true,
+                removeRight: true,
+                removeBottom: true),
+            child: widget.body,
+          )),
+        ),
+        Positioned.fill(
+            child: UiKitView(
+          viewType: 'flutter_liquid_glass_kit/system_navigation',
+          hitTestBehavior: PlatformViewHitTestBehavior.translucent,
+          creationParams: _nativeParameters(context),
+          creationParamsCodec: const StandardMessageCodec(),
+          onPlatformViewCreated: (id) {
+            final channel =
+                MethodChannel('flutter_liquid_glass_kit/system_navigation_$id');
+            _nativeChannel = channel;
+            channel.setMethodCallHandler((call) async {
+              if (!mounted) return;
+              if (call.method == 'tap') {
+                widget.navigationBar.onTap(call.arguments as int);
+              } else if (call.method == 'layout') {
+                final values = (call.arguments as List).cast<num>();
+                final frame = Rect.fromLTWH(
+                    values[0].toDouble(),
+                    values[1].toDouble(),
+                    values[2].toDouble(),
+                    values[3].toDouble());
+                if (frame != _nativeContentFrame) {
+                  setState(() => _nativeContentFrame = frame);
+                }
+              }
+            });
+            channel.invokeMethod<void>('getContentFrame');
+          },
+        )),
+      ]);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_isNativeIOS) return _buildNativeIOS(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        assert(
+          constraints.hasBoundedWidth && constraints.hasBoundedHeight,
+          'LiquidGlassAdaptiveNavigation needs a bounded width and height.',
+        );
+        final media = MediaQuery.of(context);
+        final padding =
+            widget.respectSafeArea ? media.padding : EdgeInsets.zero;
+        final left =
+            math.max(padding.left, media.viewInsets.left) + widget.margin;
+        final top = math.max(padding.top, media.viewInsets.top) + widget.margin;
+        final right =
+            math.max(padding.right, media.viewInsets.right) + widget.margin;
+        final bottom =
+            math.max(padding.bottom, media.viewInsets.bottom) + widget.margin;
+        final available = Rect.fromLTWH(
+          left,
+          top,
+          math.max(0.0, constraints.maxWidth - left - right),
+          math.max(0.0, constraints.maxHeight - top - bottom),
+        );
+        final direction = Directionality.of(context);
+        final alignment = widget.contentAlignment.resolve(direction);
+        final contentWidth = math.min(widget.contentMaxWidth, available.width);
+        final contentLeft = available.left +
+            (available.width - contentWidth) *
+                ((alignment.x.clamp(-1.0, 1.0) + 1) / 2);
+        final leftSpace = contentLeft - available.left;
+        final rightSpace = available.right - contentLeft - contentWidth;
+        final sidebarSpace = widget.navigationBar.sidebarWidth + widget.gap;
+        final useSidebar = math.max(leftSpace, rightSpace) >= sidebarSpace;
+        final useLeft = (leftSpace - rightSpace).abs() < precisionErrorTolerance
+            ? direction == TextDirection.ltr
+            : leftSpace > rightSpace;
+        final attached = widget.navigationBar.attachment ==
+            LiquidGlassNavBarAttachment.attached;
+        final navHeight =
+            math.min(widget.navigationBar.height, available.height);
+        final bodyHeight = useSidebar
+            ? available.height
+            : math.max(0.0, available.height - navHeight - widget.gap);
+        final bodyBounds = Rect.fromLTWH(
+          contentLeft,
+          available.top,
+          contentWidth,
+          bodyHeight,
+        );
+        final navBounds = useSidebar
+            ? Rect.fromLTWH(
+                useLeft
+                    ? (attached ? 0 : available.left)
+                    : (attached ? constraints.maxWidth : available.right) -
+                        widget.navigationBar.sidebarWidth,
+                attached ? 0 : available.top,
+                widget.navigationBar.sidebarWidth,
+                attached ? constraints.maxHeight : available.height,
+              )
+            : Rect.fromLTWH(
+                attached ? 0 : contentLeft,
+                attached
+                    ? constraints.maxHeight -
+                        media.viewInsets.bottom -
+                        navHeight
+                    : available.bottom - navHeight,
+                attached ? constraints.maxWidth : contentWidth,
+                navHeight,
+              );
+        return Stack(
+          fit: StackFit.expand,
+          children: [
+            Positioned.fromRect(
+              rect: bodyBounds,
+              child: ClipRect(
+                child: MediaQuery(
+                  data: media
+                      .removePadding(
+                        removeLeft: widget.respectSafeArea,
+                        removeTop: widget.respectSafeArea,
+                        removeRight: widget.respectSafeArea,
+                        removeBottom: widget.respectSafeArea,
+                      )
+                      .removeViewInsets(
+                        removeLeft: true,
+                        removeTop: true,
+                        removeRight: true,
+                        removeBottom: true,
+                      ),
+                  child: widget.body,
+                ),
+              ),
+            ),
+            if (navBounds.width > 0 && navBounds.height > 0)
+              Positioned.fromRect(
+                rect: navBounds,
+                child: widget.navigationBar._withLayout(
+                  useSidebar
+                      ? LiquidGlassNavBarLayout.sidebar
+                      : LiquidGlassNavBarLayout.bottom,
+                  showLabels: useSidebar ? widget.sidebarShowLabels : null,
+                ),
+              ),
+          ],
+        );
+      },
     );
   }
 }
@@ -325,6 +748,7 @@ class LiquidGlassFloatingNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final attached = child.attachment == LiquidGlassNavBarAttachment.attached;
     final isNativeIOS = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
     final safeBottom =
         respectSafeArea ? MediaQuery.paddingOf(context).bottom : 0.0;
@@ -335,17 +759,19 @@ class LiquidGlassFloatingNavBar extends StatelessWidget {
           ? padding.left
           : padding.right;
       return PositionedDirectional(
-        start: safeStart + horizontalPadding,
-        top: padding.top + topPadding,
-        bottom: safeBottom + bottomPadding,
+        start: attached ? 0 : safeStart + horizontalPadding,
+        top: attached ? 0 : padding.top + topPadding,
+        bottom: attached ? 0 : safeBottom + bottomPadding,
         width: child.sidebarWidth,
         child: child,
       );
     }
     return Positioned(
-      left: horizontalPadding,
-      right: horizontalPadding,
-      bottom: safeBottom + (isNativeIOS ? iosBottomPadding : bottomPadding),
+      left: attached ? 0 : horizontalPadding,
+      right: attached ? 0 : horizontalPadding,
+      bottom: attached
+          ? safeBottom
+          : safeBottom + (isNativeIOS ? iosBottomPadding : bottomPadding),
       child: child,
     );
   }
@@ -363,6 +789,7 @@ class _LiquidGlassSidebar extends StatelessWidget {
     required this.inactiveColor,
     required this.indicatorColor,
     required this.showLabels,
+    required this.attached,
   });
 
   final List<LiquidGlassNavItem> items;
@@ -375,84 +802,105 @@ class _LiquidGlassSidebar extends StatelessWidget {
   final Color inactiveColor;
   final Color indicatorColor;
   final bool showLabels;
+  final bool attached;
 
   @override
   Widget build(BuildContext context) {
     return SizedBox(
       width: width,
-      child: PlatformGlass(
-        settings: settings,
+      child: ClipRRect(
         borderRadius: borderRadius,
-        useSharedBackdrop: false,
-        child: FocusTraversalGroup(
-          child: ListView.separated(
-            primary: false,
-            shrinkWrap: true,
-            padding: const EdgeInsets.all(8),
-            itemCount: items.length,
-            separatorBuilder: (context, index) => const SizedBox(height: 4),
-            itemBuilder: (context, index) {
-              final item = items[index];
-              final selected = index == currentIndex;
-              final color = selected ? activeColor : inactiveColor;
-              return Semantics(
-                selected: selected,
-                label: item.label,
-                value: item.badge != null && item.badge! > 0
-                    ? '${item.badge}'
-                    : null,
-                child: Tooltip(
-                  message: item.label,
-                  excludeFromSemantics: true,
-                  child: TextButton(
-                    onPressed: () => onTap(index),
-                    style: TextButton.styleFrom(
-                      foregroundColor: color,
-                      backgroundColor:
-                          selected ? indicatorColor : Colors.transparent,
-                      minimumSize: const Size(48, 56),
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 12,
+        child: PlatformGlass(
+          settings: settings,
+          borderRadius: borderRadius,
+          useSharedBackdrop: false,
+          // System Liquid Glass rounds its outline even for a zero-radius
+          // shape. Attached panels need a genuinely flush rectangular surface.
+          nativeGlassEnabled: !attached,
+          child: FocusTraversalGroup(
+            child: ListView.separated(
+              primary: false,
+              shrinkWrap: true,
+              padding: attached
+                  ? MediaQuery.paddingOf(context).add(const EdgeInsets.all(8))
+                  : const EdgeInsets.all(8),
+              itemCount: items.length,
+              separatorBuilder: (context, index) => const SizedBox(height: 4),
+              itemBuilder: (context, index) {
+                final item = items[index];
+                final selected = index == currentIndex;
+                final color = selected ? activeColor : inactiveColor;
+                return Semantics(
+                  selected: selected,
+                  label: item.label,
+                  value: item.badge != null && item.badge! > 0
+                      ? '${item.badge}'
+                      : null,
+                  child: Tooltip(
+                    message: item.label,
+                    excludeFromSemantics: true,
+                    child: TextButton(
+                      onPressed: () => onTap(index),
+                      style: TextButton.styleFrom(
+                        foregroundColor: color,
+                        backgroundColor:
+                            selected ? indicatorColor : Colors.transparent,
+                        minimumSize: const Size(48, 56),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 12,
+                        ),
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: attached
+                              ? BorderRadius.circular(8)
+                              : BorderRadius.only(
+                                  topLeft: Radius.circular(
+                                      math.max(0, borderRadius.topLeft.x - 8)),
+                                  topRight: Radius.circular(
+                                      math.max(0, borderRadius.topRight.x - 8)),
+                                  bottomLeft: Radius.circular(math.max(
+                                      0, borderRadius.bottomLeft.x - 8)),
+                                  bottomRight: Radius.circular(math.max(
+                                      0, borderRadius.bottomRight.x - 8)),
+                                ),
+                        ),
+                        animationDuration:
+                            MediaQuery.disableAnimationsOf(context)
+                                ? Duration.zero
+                                : const Duration(milliseconds: 220),
                       ),
-                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(16),
-                      ),
-                      animationDuration: MediaQuery.disableAnimationsOf(context)
-                          ? Duration.zero
-                          : const Duration(milliseconds: 220),
-                    ),
-                    child: ExcludeSemantics(
-                      child: Row(
-                        mainAxisAlignment: showLabels
-                            ? MainAxisAlignment.start
-                            : MainAxisAlignment.center,
-                        children: [
-                          _NavItemIcon(
-                              item: item, isActive: selected, color: color),
-                          if (showLabels) ...[
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Text(
-                                item.label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontWeight: selected
-                                      ? FontWeight.w600
-                                      : FontWeight.w400,
+                      child: ExcludeSemantics(
+                        child: Row(
+                          mainAxisAlignment: showLabels
+                              ? MainAxisAlignment.start
+                              : MainAxisAlignment.center,
+                          children: [
+                            _NavItemIcon(
+                                item: item, isActive: selected, color: color),
+                            if (showLabels) ...[
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  item.label,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: TextStyle(
+                                    fontWeight: selected
+                                        ? FontWeight.w600
+                                        : FontWeight.w400,
+                                  ),
                                 ),
                               ),
-                            ),
+                            ],
                           ],
-                        ],
+                        ),
                       ),
                     ),
                   ),
-                ),
-              );
-            },
+                );
+              },
+            ),
           ),
         ),
       ),
@@ -741,6 +1189,7 @@ class _NavBarScrollBehavior {
 /// platforms.
 class _LiquidGlassDock extends StatefulWidget {
   const _LiquidGlassDock({
+    this.selectionVisible = true,
     required this.items,
     required this.currentIndex,
     required this.onTap,
@@ -757,6 +1206,7 @@ class _LiquidGlassDock extends StatefulWidget {
   });
 
   final List<LiquidGlassNavItem> items;
+  final bool selectionVisible;
   final int currentIndex;
   final ValueChanged<int> onTap;
   final double height;
@@ -1060,6 +1510,12 @@ class _LiquidGlassDockState extends State<_LiquidGlassDock>
     final dockSettings = widget.settings.tintColor == null
         ? widget.settings.copyWith(tintColor: Colors.black, tintOpacity: 0.26)
         : widget.settings;
+    final surface = PlatformGlass(
+      borderRadius: widget.borderRadius,
+      settings: dockSettings,
+      useSharedBackdrop: false,
+      child: const SizedBox.expand(),
+    );
 
     final scrollConfiguration = widget.scrollConfiguration;
     return AnimatedScale(
@@ -1077,12 +1533,10 @@ class _LiquidGlassDockState extends State<_LiquidGlassDock>
           children: [
             RepaintBoundary(
               child: IgnorePointer(
-                child: PlatformGlass(
-                  borderRadius: widget.borderRadius,
-                  settings: dockSettings,
-                  useSharedBackdrop: false,
-                  child: const SizedBox.expand(),
-                ),
+                child: defaultTargetPlatform == TargetPlatform.macOS
+                    ? ClipRRect(
+                        borderRadius: widget.borderRadius, child: surface)
+                    : surface,
               ),
             ),
             LayoutBuilder(
@@ -1127,6 +1581,10 @@ class _LiquidGlassDockState extends State<_LiquidGlassDock>
                         AnimatedBuilder(
                           animation: _indicatorAnimation,
                           builder: (context, _) {
+                            if (!widget.selectionVisible &&
+                                _dragCenter.value == null) {
+                              return const SizedBox.shrink();
+                            }
                             final rect = _blobRect(itemWidth, widget.height);
                             return Positioned.fromRect(
                               rect: rect,
@@ -1156,8 +1614,10 @@ class _LiquidGlassDockState extends State<_LiquidGlassDock>
                                 Expanded(
                                   child: _DockItem(
                                     item: widget.items[index],
-                                    isActive: index ==
-                                        (dragIndex ?? widget.currentIndex),
+                                    isActive: (widget.selectionVisible ||
+                                            dragIndex != null) &&
+                                        index ==
+                                            (dragIndex ?? widget.currentIndex),
                                     activeColor: widget.activeColor,
                                     inactiveColor: widget.inactiveColor,
                                     showLabel: widget.showLabels,

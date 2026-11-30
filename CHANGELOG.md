@@ -1,3 +1,11 @@
+## 2.2.0
+
+- Add `separateLastItem` and `splitGap` for a separate final destination surface, preserving global selection across bottom bars and sidebars; use UIKit's prominent-tab presentation in adaptive iOS navigation on iOS 27+.
+- Add `LiquidGlassAdaptiveNavigation` with a standard UIKit Liquid Glass tab-bar controller on iOS, letting the system manage Duo placement, shape, and content insets.
+- Add `LiquidGlassNavBarAttachment.floating` and `.attached` for inset or edge-attached Flutter navigation, with a desktop demo switch.
+- Correct desktop sidebar corners and inset selection shapes, clip the surface outline, and remove navigation drop shadows.
+- Adapt Flutter navigation to available side margins and compact windows while preserving page state and controlled selection.
+
 ## 2.1.0
 
 - Add `LiquidGlassNavBarLayout.sidebar` for vertical desktop navigation alongside the existing mobile-style bottom layout, with native macOS glass and the Windows Flutter renderer.

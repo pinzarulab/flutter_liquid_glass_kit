@@ -35,6 +35,9 @@ class _GlassShowcaseState extends State<GlassShowcase> {
   int _navIndex = 0;
   int? _programmaticTargetIndex;
   bool _loading = false;
+  bool _separateLastItem = true;
+  LiquidGlassNavBarAttachment _attachment =
+      LiquidGlassNavBarAttachment.floating;
 
   @override
   void dispose() {
@@ -73,106 +76,126 @@ class _GlassShowcaseState extends State<GlassShowcase> {
 
   @override
   Widget build(BuildContext context) {
+    final isDesktop =
+        !kIsWeb &&
+        (defaultTargetPlatform == TargetPlatform.macOS ||
+            defaultTargetPlatform == TargetPlatform.windows ||
+            defaultTargetPlatform == TargetPlatform.linux);
     return LiquidGlassSettingsScope(
       settings: LiquidGlassSettings.matteDark.copyWith(
         tintColor: const Color(0xFF9333EA),
         tintOpacity: 0.3,
       ),
       child: Scaffold(
-        body: LayoutBuilder(
-          builder: (context, constraints) {
-            final isDesktop =
-                !kIsWeb &&
-                (defaultTargetPlatform == TargetPlatform.macOS ||
-                    defaultTargetPlatform == TargetPlatform.windows);
-            final useSidebar = isDesktop && constraints.maxWidth >= 900;
-            return Stack(
-              fit: StackFit.expand,
-              children: [
-                const DemoBackground(),
-                SafeArea(
-                  bottom: false,
-                  child: Padding(
-                    padding: EdgeInsetsDirectional.only(
-                      start: useSidebar ? 280 : 0,
-                    ),
-                    child: PageView(
-                      controller: _pageController,
-                      onPageChanged: _onPageChanged,
-                      children: [
-                        ShowcasePage(
-                          loading: _loading,
-                          onToggleLoading: _runLoadingDemo,
-                        ),
-                        const SearchPage(),
-                        const SavedPage(),
-                        const ProfilePage(),
-                      ],
-                    ),
+        body: Stack(
+          fit: StackFit.expand,
+          children: [
+            const DemoBackground(),
+            LiquidGlassAdaptiveNavigation(
+              contentMaxWidth: 560,
+              body: PageView(
+                controller: _pageController,
+                onPageChanged: _onPageChanged,
+                children: [
+                  ShowcasePage(
+                    loading: _loading,
+                    onToggleLoading: _runLoadingDemo,
                   ),
-                ),
-                LiquidGlassFloatingNavBar(
-                  child: LiquidGlassNavBar(
-                    layout: useSidebar
-                        ? LiquidGlassNavBarLayout.sidebar
-                        : LiquidGlassNavBarLayout.bottom,
-                    currentIndex: _navIndex,
-                    onTap: _setNavIndex,
-                    androidAnimationStyle:
-                        LiquidGlassNavBarAnimationStyle.smooth,
-                    scrollConfiguration:
-                        const LiquidGlassNavBarScrollConfiguration(),
-                    androidScrollConfiguration:
-                        const LiquidGlassNavBarScrollConfiguration(
-                          collapsedScale: 0.85,
-                          collapseThreshold: 20,
-                          animationDuration: Duration(milliseconds: 500),
-                        ),
-                    items: const [
-                      LiquidGlassNavItem(
-                        icon: Icon(Icons.home_outlined),
-                        activeIcon: Icon(Icons.home),
-                        label: 'Home',
-                        iosSystemImage: 'house',
-                        iosSelectedSystemImage: 'house.fill',
-                      ),
-                      LiquidGlassNavItem(
-                        icon: SizedBox.square(
-                          dimension: 25,
-                          child: Center(
-                            child: Text(
-                              'S',
-                              style: TextStyle(
-                                fontSize: 18,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
+                  const SearchPage(),
+                  const SavedPage(),
+                  const ProfilePage(),
+                ],
+              ),
+              navigationBar: LiquidGlassNavBar(
+                attachment: _attachment,
+                separateLastItem: _separateLastItem,
+                sidebarWidth: 240,
+                currentIndex: _navIndex,
+                onTap: _setNavIndex,
+                androidAnimationStyle: LiquidGlassNavBarAnimationStyle.smooth,
+                scrollConfiguration:
+                    const LiquidGlassNavBarScrollConfiguration(),
+                androidScrollConfiguration:
+                    const LiquidGlassNavBarScrollConfiguration(
+                      collapsedScale: 0.85,
+                      collapseThreshold: 20,
+                      animationDuration: Duration(milliseconds: 500),
+                    ),
+                items: const [
+                  LiquidGlassNavItem(
+                    icon: Icon(Icons.home_outlined),
+                    activeIcon: Icon(Icons.home),
+                    label: 'Home',
+                    iosSystemImage: 'house',
+                    iosSelectedSystemImage: 'house.fill',
+                  ),
+                  LiquidGlassNavItem(
+                    icon: SizedBox.square(
+                      dimension: 25,
+                      child: Center(
+                        child: Text(
+                          'S',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w800,
                           ),
                         ),
-                        label: 'Search',
-                        badge: 3,
-                        iosSystemImage: 'magnifyingglass',
                       ),
-                      LiquidGlassNavItem(
-                        icon: Icon(Icons.favorite_outline),
-                        activeIcon: Icon(Icons.favorite),
-                        label: 'Saved',
-                        iosSystemImage: 'heart',
-                        iosSelectedSystemImage: 'heart.fill',
-                      ),
-                      LiquidGlassNavItem(
-                        icon: Icon(Icons.person_outline),
-                        activeIcon: Icon(Icons.person),
-                        label: 'Profile',
-                        iosSystemImage: 'person',
-                        iosSelectedSystemImage: 'person.fill',
-                      ),
-                    ],
+                    ),
+                    label: 'Search',
+                    badge: 3,
+                    iosSystemImage: 'magnifyingglass',
                   ),
+                  LiquidGlassNavItem(
+                    icon: Icon(Icons.favorite_outline),
+                    activeIcon: Icon(Icons.favorite),
+                    label: 'Saved',
+                    iosSystemImage: 'heart',
+                    iosSelectedSystemImage: 'heart.fill',
+                  ),
+                  LiquidGlassNavItem(
+                    icon: Icon(Icons.person_outline),
+                    activeIcon: Icon(Icons.person),
+                    label: 'Profile',
+                    iosSystemImage: 'person',
+                    iosSelectedSystemImage: 'person.fill',
+                  ),
+                ],
+              ),
+            ),
+            if (isDesktop)
+              Positioned(
+                top: 8,
+                right: 16,
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    FilterChip(
+                      label: const Text('Separate last'),
+                      selected: _separateLastItem,
+                      onSelected: (value) =>
+                          setState(() => _separateLastItem = value),
+                    ),
+                    const SizedBox(width: 12),
+                    SegmentedButton<LiquidGlassNavBarAttachment>(
+                      segments: const [
+                        ButtonSegment(
+                          value: LiquidGlassNavBarAttachment.floating,
+                          label: Text('Floating'),
+                        ),
+                        ButtonSegment(
+                          value: LiquidGlassNavBarAttachment.attached,
+                          label: Text('Attached'),
+                        ),
+                      ],
+                      selected: {_attachment},
+                      onSelectionChanged: (selection) =>
+                          setState(() => _attachment = selection.single),
+                    ),
+                  ],
                 ),
-              ],
-            );
-          },
+              ),
+          ],
         ),
       ),
     );

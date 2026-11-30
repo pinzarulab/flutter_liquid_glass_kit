@@ -13,7 +13,7 @@ import 'package:example/app.dart';
 
 void main() {
   testWidgets(
-    'desktop resize changes layout while preserving selection',
+    'resizing changes layout while preserving selection',
     (tester) async {
       tester.view.physicalSize = const Size(1200, 800);
       tester.view.devicePixelRatio = 1;
@@ -26,7 +26,19 @@ void main() {
         LiquidGlassNavBarLayout.sidebar,
       );
 
-      await tester.tap(find.text('Saved'));
+      await tester.tap(find.text('Attached'));
+      await tester.pumpAndSettle();
+      expect(
+        tester
+            .widget<LiquidGlassNavBar>(find.byType(LiquidGlassNavBar))
+            .attachment,
+        LiquidGlassNavBarAttachment.attached,
+      );
+      expect(tester.getRect(find.byType(LiquidGlassNavBar)).left, 0);
+      await tester.tap(find.text('Floating'));
+      await tester.pumpAndSettle();
+
+      await tester.tap(find.byTooltip('Saved'));
       await tester.pumpAndSettle();
       expect(find.text('Saved Surfaces'), findsOneWidget);
 

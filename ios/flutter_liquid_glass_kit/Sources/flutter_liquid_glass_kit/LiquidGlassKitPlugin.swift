@@ -8,12 +8,14 @@ import Combine
 public class LiquidGlassKitPlugin: NSObject, FlutterPlugin {
   public static func register(with registrar: FlutterPluginRegistrar) {
     let messenger = registrar.messenger()
-    let surfaceFactory = LiquidGlassSurfaceFactory(messenger: messenger)
-    let groupFactory = LiquidGlassGroupFactory(messenger: messenger)
-    let navBarFactory = LiquidGlassNavBarFactory(messenger: messenger)
-    registrar.register(surfaceFactory, withId: "flutter_liquid_glass_kit/glass_surface")
-    registrar.register(groupFactory, withId: "flutter_liquid_glass_kit/glass_group")
-    registrar.register(navBarFactory, withId: "flutter_liquid_glass_kit/native_nav_bar")
+    registrar.register(LiquidGlassSurfaceFactory(messenger: messenger),
+      withId: "flutter_liquid_glass_kit/glass_surface")
+    registrar.register(LiquidGlassGroupFactory(messenger: messenger),
+      withId: "flutter_liquid_glass_kit/glass_group")
+    registrar.register(LiquidGlassNavBarFactory(messenger: messenger),
+      withId: "flutter_liquid_glass_kit/native_nav_bar")
+    registrar.register(LiquidGlassSystemNavigationFactory(messenger: messenger),
+      withId: "flutter_liquid_glass_kit/system_navigation")
   }
 }
 
@@ -498,6 +500,10 @@ class LiquidGlassNavBarView: NSObject, FlutterPlatformView, UITabBarDelegate {
   }
 
   private func setCurrentIndex(_ index: Int, animated: Bool) {
+    if index < 0 {
+      tabBar.selectedItem = nil
+      return
+    }
     guard items.indices.contains(index) else { return }
     tabBar.selectedItem = items[index]
     if animated {

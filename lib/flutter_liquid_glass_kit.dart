@@ -4,7 +4,8 @@
 /// Flutter matte-glass fallback on Android, Windows, web, and other platforms. Start with
 /// [LiquidGlassCard], [LiquidGlassButton], [LiquidGlassTextField], or
 /// [LiquidGlassNavBar]. Use [LiquidGlassFloatingNavBar] when navigation should
-/// float above content. Use
+/// float above content, or [LiquidGlassAdaptiveNavigation] for system iOS tabs
+/// and adaptive floating or attached desktop navigation. Use
 /// [LiquidGlassSettingsScope] for an app-wide baseline and
 /// [LiquidGlassBackdropGroup] around each page of non-overlapping glass
 /// surfaces. This shares one native host on Apple platforms and can coordinate backdrop

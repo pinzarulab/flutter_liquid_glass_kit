@@ -86,6 +86,11 @@
       ]
     },
     {
+      "name": "vector_math",
+      "version": "2.4.4",
+      "dependencies": []
+    },
+    {
       "name": "stack_trace",
       "version": "1.12.2",
       "dependencies": [
@@ -220,11 +225,6 @@
     {
       "name": "vm_service",
       "version": "15.2.0",
-      "dependencies": []
-    },
-    {
-      "name": "vector_math",
-      "version": "2.4.4",
       "dependencies": []
     }
   ],
