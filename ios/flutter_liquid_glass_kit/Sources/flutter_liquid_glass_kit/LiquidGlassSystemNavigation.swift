@@ -80,10 +80,13 @@ private final class LiquidGlassSystemNavigationView: NSObject,
     super.init()
     controller.delegate = self
     controller.view.backgroundColor = .clear
+    controller.view.clipsToBounds = true
+    controller.tabBar.clipsToBounds = true
     host.interactiveView = controller.tabBar
     controller.tabBar.alpha = 0
     if #available(iOS 18.0, *) { controller.mode = .tabBar }
     host.backgroundColor = .clear
+    host.clipsToBounds = true
     host.onAttach = { [weak self] in self?.attachController() }
     host.onLayout = { [weak self] in
       guard let self else { return }

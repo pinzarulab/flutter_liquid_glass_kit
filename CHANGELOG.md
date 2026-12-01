@@ -1,3 +1,7 @@
+## 2.3.2
+
+- Clip native iOS navigation effects to their platform-view bounds so glass rims and shadows do not leak through Flutter drawers, bottom sheets, dialogs, or overlays. Apply the same containment to native Duo navigation.
+
 # 2.3.1
 
 - Fix the bugs with tapping on item except selected one.

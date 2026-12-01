@@ -351,13 +351,16 @@ class LiquidGlassNavBarView: NSObject, FlutterPlatformView, UITabBarDelegate {
     appearanceArguments = args
     container.backgroundColor = .clear
     container.isOpaque = false
-    container.clipsToBounds = false
+    // Flutter composites overlays against this platform view's bounds. UIKit
+    // glass rims and child shadows must stay inside that allocation, otherwise
+    // they can remain above opaque drawers and sheets in the surrounding area.
+    container.clipsToBounds = true
 
     tabBar.delegate = self
     tabBar.frame = container.bounds
     tabBar.autoresizingMask = [.flexibleWidth, .flexibleHeight]
     tabBar.isTranslucent = true
-    tabBar.clipsToBounds = false
+    tabBar.clipsToBounds = true
     tabBar.backgroundImage = UIImage()
     tabBar.shadowImage = UIImage()
     tabBar.layer.borderWidth = 0
