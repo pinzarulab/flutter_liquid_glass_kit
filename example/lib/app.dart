@@ -109,10 +109,13 @@ class _GlassShowcaseState extends State<GlassShowcase> {
               navigationBar: LiquidGlassNavBar(
                 attachment: _attachment,
                 separateLastItem: _separateLastItem,
+                layout: isDesktop
+                    ? LiquidGlassNavBarLayout.sidebar
+                    : LiquidGlassNavBarLayout.bottom,
                 sidebarWidth: 240,
                 currentIndex: _navIndex,
                 onTap: _setNavIndex,
-                androidAnimationStyle: LiquidGlassNavBarAnimationStyle.smooth,
+                animationStyle: LiquidGlassNavBarAnimationStyle.fade,
                 scrollConfiguration:
                     const LiquidGlassNavBarScrollConfiguration(),
                 androidScrollConfiguration:

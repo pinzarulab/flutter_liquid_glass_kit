@@ -1,7 +1,5 @@
-import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_liquid_glass_kit/flutter_liquid_glass_kit.dart';
 import 'package:flutter_liquid_glass_kit/src/fallback_glass.dart';
@@ -18,63 +16,6 @@ const _platforms = TargetPlatformVariant({
 });
 
 void main() {
-  testWidgets(
-      'iOS uses a system tab controller and receives native layout and taps',
-      (tester) async {
-    var selected = 0;
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(body: StatefulBuilder(builder: (context, setState) {
-        return LiquidGlassAdaptiveNavigation(
-          body: const TextField(),
-          navigationBar: LiquidGlassNavBar(
-            currentIndex: selected,
-            onTap: (index) => setState(() => selected = index),
-            items: _items,
-          ),
-        );
-      })),
-    ));
-    final view = tester.widget<UiKitView>(find.byType(UiKitView));
-    expect(view.viewType, 'flutter_liquid_glass_kit/system_navigation');
-    expect(view.hitTestBehavior, PlatformViewHitTestBehavior.translucent);
-    expect(find.byType(PlatformGlass), findsNothing);
-    expect(find.byType(TextButton), findsNothing);
-    const name = 'flutter_liquid_glass_kit/system_navigation_987';
-    const channel = MethodChannel(name);
-    final updates = <MethodCall>[];
-    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel,
-        (call) async {
-      updates.add(call);
-      return null;
-    });
-    addTearDown(() => tester.binding.defaultBinaryMessenger
-        .setMockMethodCallHandler(channel, null));
-    view.onPlatformViewCreated!(987);
-    Future<void> send(String method, Object value) async {
-      await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
-        name,
-        const StandardMethodCodec().encodeMethodCall(MethodCall(method, value)),
-        (_) {},
-      );
-      await tester.pump();
-    }
-
-    await send('layout', <double>[0, 24, 700, 550]);
-    final body = tester.getRect(find.byType(TextField));
-    expect(body.right, lessThanOrEqualTo(700));
-    expect(body.top, 40);
-    await tester.enterText(find.byType(TextField), 'Keep draft');
-    await send('tap', 1);
-    expect(selected, 1);
-    expect(find.text('Keep draft'), findsOneWidget);
-    expect(
-        updates.any((call) =>
-            call.method == 'update' &&
-            (call.arguments as Map)['currentIndex'] == 1),
-        isTrue);
-    expect(tester.takeException(), isNull);
-  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
-
   for (final attachment in LiquidGlassNavBarAttachment.values) {
     testWidgets(
         '$attachment desktop sidebar has matching corners and no shadow',
@@ -85,6 +26,7 @@ void main() {
           contentMaxWidth: 400,
           body: const SizedBox(),
           navigationBar: LiquidGlassNavBar(
+            layout: LiquidGlassNavBarLayout.sidebar,
             attachment: attachment,
             sidebarWidth: 120,
             currentIndex: 0,
@@ -136,210 +78,253 @@ void main() {
         }));
   }
 
-  for (final direction in TextDirection.values) {
-    for (final alignment in [
-      Alignment.centerLeft,
-      Alignment.centerRight,
-      Alignment.center
-    ]) {
-      testWidgets('uses the free margin for $alignment in $direction',
-          (tester) async {
-        await tester.pumpWidget(MaterialApp(
-          home: Directionality(
-            textDirection: direction,
-            child: Center(
-              child: SizedBox(
-                width: 800,
-                height: 600,
-                child: LiquidGlassAdaptiveNavigation(
-                  contentAlignment: alignment,
-                  body: const SizedBox(key: ValueKey('content')),
-                  navigationBar: LiquidGlassNavBar(
-                    sidebarWidth: 72,
-                    showLabels: false,
-                    currentIndex: 0,
-                    onTap: (_) {},
-                    items: _items,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ));
+  for (final layout in LiquidGlassNavBarLayout.values) {
+    testWidgets('mobile keeps $layout at bottom after unfolding',
+        (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(390, 844);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      var selected = 0;
+      await tester.pumpWidget(MaterialApp(
+          home: StatefulBuilder(
+              builder: (context, setState) => LiquidGlassAdaptiveNavigation(
+                    body:
+                        const Material(child: Column(children: [TextField()])),
+                    sidebarSide: LiquidGlassNavBarSide.right,
+                    navigationBar: LiquidGlassNavBar(
+                        layout: layout,
+                        animationStyle: LiquidGlassNavBarAnimationStyle.fade,
+                        currentIndex: selected,
+                        onTap: (index) => setState(() => selected = index),
+                        items: _items),
+                  ))));
+      final fieldState = tester.state(find.byType(TextField));
+      await tester.enterText(find.byType(TextField), 'Keep draft');
+      FocusManager.instance.primaryFocus?.unfocus();
+      for (final size in [
+        const Size(844, 700),
+        const Size(1200, 800),
+        const Size(390, 844)
+      ]) {
+        tester.view.physicalSize = size;
         await tester.pumpAndSettle();
-        final nav = tester.getRect(find.byType(LiquidGlassNavBar));
-        final content = tester.getRect(find.byKey(const ValueKey('content')));
-        expect(
-            tester
-                .widget<LiquidGlassNavBar>(find.byType(LiquidGlassNavBar))
-                .layout,
-            LiquidGlassNavBarLayout.sidebar);
-        expect(nav.width, 72);
-        expect(content.width, 560);
-        final expectLeft = alignment == Alignment.centerRight ||
-            (alignment == Alignment.center &&
-                defaultTargetPlatform != TargetPlatform.iOS &&
-                direction == TextDirection.ltr);
-        if (expectLeft) {
-          expect(nav.right + 16, lessThanOrEqualTo(content.left));
-        } else {
-          expect(nav.left, greaterThanOrEqualTo(content.right + 16));
+        final bar =
+            tester.widget<LiquidGlassNavBar>(find.byType(LiquidGlassNavBar));
+        expect(bar.layout, LiquidGlassNavBarLayout.bottom);
+        final rect = tester.getRect(find.byType(LiquidGlassNavBar));
+        expect(rect.height, 64);
+        expect(rect.bottom, size.height - 16);
+        expect(tester.state(find.byType(TextField)), same(fieldState));
+        expect(find.text('Keep draft'), findsOneWidget);
+      }
+      await tester.tap(find.text('Saved'));
+      await tester.pumpAndSettle();
+      expect(selected, 1);
+      expect(tester.takeException(), isNull);
+    },
+        variant: const TargetPlatformVariant(
+            {TargetPlatform.android, TargetPlatform.iOS}));
+  }
+
+  testWidgets('iOS keeps a native layout host alongside the compact bottom bar',
+      (tester) async {
+    await tester.pumpWidget(MaterialApp(
+        home: LiquidGlassAdaptiveNavigation(
+            body: const SizedBox(),
+            navigationBar: LiquidGlassNavBar(
+                currentIndex: 0, onTap: (_) {}, items: _items))));
+    final views = tester.widgetList<UiKitView>(find.byType(UiKitView));
+    expect(
+        views.map((view) => view.viewType),
+        containsAll([
+          'flutter_liquid_glass_kit/native_nav_bar',
+          'flutter_liquid_glass_kit/system_navigation',
+        ]));
+    final bottom = find.byWidgetPredicate((widget) =>
+        widget is UiKitView &&
+        widget.viewType == 'flutter_liquid_glass_kit/native_nav_bar');
+    expect(tester.getRect(bottom).height, 64);
+    expect(tester.getRect(bottom).bottom, 584);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  testWidgets(
+      'Duo follows the native status-bar edge and preserves content through poses',
+      (tester) async {
+    var selected = 0;
+    await tester.pumpWidget(MaterialApp(
+        home: StatefulBuilder(
+            builder: (context, setState) => LiquidGlassAdaptiveNavigation(
+                sidebarSide: LiquidGlassNavBarSide.left,
+                contentMaxWidth: 560,
+                body: const Material(child: Column(children: [TextField()])),
+                navigationBar: LiquidGlassNavBar(
+                    animationStyle: LiquidGlassNavBarAnimationStyle.fade,
+                    separateLastItem: true,
+                    currentIndex: selected,
+                    onTap: (index) => setState(() => selected = index),
+                    items: _items)))));
+    final system = find.byWidgetPredicate((widget) =>
+        widget is UiKitView &&
+        widget.viewType == 'flutter_liquid_glass_kit/system_navigation');
+    final view = tester.widget<UiKitView>(system);
+    expect((view.creationParams as Map)['separateLastItem'], true);
+    const name = 'flutter_liquid_glass_kit/system_navigation_987';
+    const channel = MethodChannel(name);
+    final updates = <MethodCall>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(channel,
+        (call) async {
+      updates.add(call);
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(channel, null));
+    view.onPlatformViewCreated!(987);
+    Future<void> send(String method, Object args) async {
+      await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+          name,
+          const StandardMethodCodec()
+              .encodeMethodCall(MethodCall(method, args)),
+          (_) {});
+      await tester.pumpAndSettle();
+    }
+
+    final fieldState = tester.state(find.byType(TextField));
+    await tester.enterText(find.byType(TextField), 'Keep draft');
+    FocusManager.instance.primaryFocus?.unfocus();
+    // UIKit reserves the right edge below the status bar, overriding the
+    // desktop sidebar-side setting. The custom bottom dock must disappear.
+    await send('layout', {
+      'contentFrame': [0, 24, 700, 550],
+      'vertical': true
+    });
+    var field = tester.getRect(find.byType(TextField));
+    expect(field.top, 40);
+    expect(field.right, lessThanOrEqualTo(684));
+    expect(find.byType(LiquidGlassNavBar), findsNothing);
+    expect(find.byType(UiKitView), findsOneWidget);
+    await send('tap', 1);
+    expect(selected, 1);
+    expect(
+        updates.any((call) =>
+            call.method == 'update' &&
+            (call.arguments as Map)['currentIndex'] == 1),
+        true);
+    // A left-hand Split View app receives left-side native controls.
+    await send('layout', {
+      'contentFrame': [100, 24, 700, 550],
+      'vertical': true
+    });
+    field = tester.getRect(find.byType(TextField));
+    expect(field.left, greaterThanOrEqualTo(116));
+    expect(tester.state(find.byType(TextField)), same(fieldState));
+    // Horizontal system placement restores the configured bottom highlight.
+    await send('layout', {
+      'contentFrame': [0, 24, 800, 480],
+      'vertical': false
+    });
+    expect(find.byType(LiquidGlassNavBar), findsOneWidget);
+    expect(
+        tester
+            .widget<LiquidGlassNavBar>(find.byType(LiquidGlassNavBar))
+            .currentIndex,
+        1);
+    expect(tester.state(find.byType(TextField)), same(fieldState));
+    expect(find.text('Keep draft'), findsOneWidget);
+    expect(find.byKey(const ValueKey('liquid-glass-nav-highlight-opacity')),
+        findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  for (final side in LiquidGlassNavBarSide.values) {
+    for (final direction in TextDirection.values) {
+      testWidgets('desktop honors $side in $direction at every width',
+          (tester) async {
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        await tester.pumpWidget(MaterialApp(
+            home: Directionality(
+                textDirection: direction,
+                child: LiquidGlassAdaptiveNavigation(
+                    sidebarSide: side,
+                    contentMaxWidth: 560,
+                    body: const SizedBox(key: ValueKey('content')),
+                    navigationBar: LiquidGlassNavBar(
+                        layout: LiquidGlassNavBarLayout.sidebar,
+                        sidebarWidth: 120,
+                        currentIndex: 0,
+                        onTap: (_) {},
+                        items: _items)))));
+        for (final width in [1200.0, 600.0, 250.0]) {
+          tester.view.physicalSize = Size(width, 800);
+          await tester.pumpAndSettle();
+          final nav = tester.getRect(find.byType(LiquidGlassNavBar));
+          final content = tester.getRect(find.byKey(const ValueKey('content')));
+          final left = side == LiquidGlassNavBarSide.left ||
+              side == LiquidGlassNavBarSide.start &&
+                  direction == TextDirection.ltr ||
+              side == LiquidGlassNavBarSide.end &&
+                  direction == TextDirection.rtl;
+          expect(nav.width, 120);
+          expect(nav.left, left ? 16 : width - 136);
+          expect(content.width, lessThanOrEqualTo(560));
+          if (left) {
+            expect(content.left, greaterThanOrEqualTo(nav.right + 16));
+          } else {
+            expect(content.right, lessThanOrEqualTo(nav.left - 16));
+          }
+          expect(
+              tester
+                  .widget<LiquidGlassNavBar>(find.byType(LiquidGlassNavBar))
+                  .layout,
+              LiquidGlassNavBarLayout.sidebar);
+          expect(tester.takeException(), isNull);
         }
-        expect(tester.takeException(), isNull);
-      }, variant: _platforms);
+      },
+          variant: const TargetPlatformVariant(
+              {TargetPlatform.macOS, TargetPlatform.windows}));
     }
   }
 
-  testWidgets('uses bottom when wide content leaves no free side',
+  testWidgets('desktop bottom stays bottom despite free side margins',
       (tester) async {
     await tester.pumpWidget(MaterialApp(
-      home: LiquidGlassAdaptiveNavigation(
-        contentMaxWidth: 760,
-        body: const SizedBox(key: ValueKey('content')),
-        navigationBar: LiquidGlassNavBar(
-          sidebarWidth: 72,
-          currentIndex: 0,
-          onTap: (_) {},
-          items: _items,
-        ),
-      ),
-    ));
+        home: LiquidGlassAdaptiveNavigation(
+            contentMaxWidth: 300,
+            body: const SizedBox(key: ValueKey('content')),
+            navigationBar: LiquidGlassNavBar(
+                currentIndex: 0, onTap: (_) {}, items: _items))));
     final nav = tester.getRect(find.byType(LiquidGlassNavBar));
     final content = tester.getRect(find.byKey(const ValueKey('content')));
-    expect(
-        tester.widget<LiquidGlassNavBar>(find.byType(LiquidGlassNavBar)).layout,
-        LiquidGlassNavBarLayout.bottom);
+    expect(nav.height, 64);
     expect(content.bottom + 16, nav.top);
-    expect(content.width, 760);
-    expect(tester.takeException(), isNull);
-  }, variant: _platforms);
-
-  testWidgets('folding preserves page state, selection and bottom labels',
-      (tester) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(390, 844);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetPhysicalSize);
-    var selected = 0;
-    await tester.pumpWidget(MaterialApp(
-      home: StatefulBuilder(builder: (context, setState) {
-        return LiquidGlassAdaptiveNavigation(
-          sidebarShowLabels: false,
-          body: const Material(child: Column(children: [TextField()])),
-          navigationBar: LiquidGlassNavBar(
-            sidebarWidth: 72,
-            currentIndex: selected,
-            onTap: (index) => setState(() => selected = index),
-            items: _items,
-          ),
-        );
-      }),
-    ));
-    LiquidGlassNavBar nav() => tester.widget(find.byType(LiquidGlassNavBar));
-    expect(nav().layout, LiquidGlassNavBarLayout.bottom);
-    expect(nav().showLabels, isTrue);
-    final isIOS =
-        Theme.of(tester.element(find.byType(LiquidGlassAdaptiveNavigation)))
-                .platform ==
-            TargetPlatform.iOS;
-    if (isIOS) {
-      expect(tester.widget<UiKitView>(find.byType(UiKitView)).viewType,
-          'flutter_liquid_glass_kit/native_nav_bar');
-    }
-    final fieldState = tester.state(find.byType(TextField));
-    await tester.enterText(find.byType(TextField), 'Keep my draft');
-    FocusManager.instance.primaryFocus?.unfocus();
-
-    tester.view.physicalSize = const Size(844, 700);
-    await tester.pumpAndSettle();
-    expect(nav().layout, LiquidGlassNavBarLayout.sidebar);
-    expect(nav().showLabels, isFalse);
-    if (isIOS) {
-      expect(tester.widget<UiKitView>(find.byType(UiKitView)).viewType,
-          'flutter_liquid_glass_kit/glass_surface');
-    }
-    expect(tester.state(find.byType(TextField)), same(fieldState));
-    expect(find.text('Keep my draft'), findsOneWidget);
-    await tester.tap(find.byIcon(Icons.favorite));
-    await tester.pumpAndSettle();
-    expect(selected, 1);
-    expect(nav().currentIndex, 1);
-
-    tester.view.physicalSize = const Size(390, 844);
-    await tester.pumpAndSettle();
-    expect(nav().layout, LiquidGlassNavBarLayout.bottom);
-    expect(nav().showLabels, isTrue);
-    expect(nav().currentIndex, 1);
-    expect(tester.state(find.byType(TextField)), same(fieldState));
-    expect(find.text('Keep my draft'), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  }, variant: _platforms);
-
-  testWidgets('sidebar fits exactly and falls back below the space threshold',
-      (tester) async {
-    tester.view.devicePixelRatio = 1;
-    tester.view.physicalSize = const Size(768, 700);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    addTearDown(tester.view.resetPhysicalSize);
-    await tester.pumpWidget(MaterialApp(
-      home: LiquidGlassAdaptiveNavigation(
-        body: const SizedBox(),
-        navigationBar: LiquidGlassNavBar(
-          sidebarWidth: 72,
-          showLabels: false,
-          currentIndex: 0,
-          onTap: (_) {},
-          items: _items,
-        ),
-      ),
-    ));
-    expect(
-        tester.widget<LiquidGlassNavBar>(find.byType(LiquidGlassNavBar)).layout,
-        LiquidGlassNavBarLayout.sidebar);
-    tester.view.physicalSize = const Size(767, 700);
-    await tester.pumpAndSettle();
-    expect(
-        tester.widget<LiquidGlassNavBar>(find.byType(LiquidGlassNavBar)).layout,
-        LiquidGlassNavBarLayout.bottom);
-    expect(tester.takeException(), isNull);
-  }, variant: _platforms);
+    expect(content.width, 300);
+  },
+      variant: const TargetPlatformVariant(
+          {TargetPlatform.macOS, TargetPlatform.windows}));
 
   for (final respectSafeArea in [true, false]) {
-    testWidgets(
-        'avoids keyboard and consumes insets: safe area $respectSafeArea',
+    testWidgets('consumes keyboard and safe area: $respectSafeArea',
         (tester) async {
       late MediaQueryData contentMedia;
       await tester.pumpWidget(MaterialApp(
-        home: MediaQuery(
-          data: const MediaQueryData(
-            padding: EdgeInsets.fromLTRB(40, 20, 80, 30),
-            viewInsets: EdgeInsets.only(bottom: 200),
-          ),
-          child: LiquidGlassAdaptiveNavigation(
-            respectSafeArea: respectSafeArea,
-            contentAlignment: Alignment.centerLeft,
-            contentMaxWidth: 400,
-            body: Builder(builder: (context) {
-              contentMedia = MediaQuery.of(context);
-              return const SizedBox(key: ValueKey('content'));
-            }),
-            navigationBar: LiquidGlassNavBar(
-              sidebarWidth: 72,
-              showLabels: false,
-              currentIndex: 0,
-              onTap: (_) {},
-              items: _items,
-            ),
-          ),
-        ),
-      ));
+          home: MediaQuery(
+              data: const MediaQueryData(
+                  padding: EdgeInsets.fromLTRB(40, 20, 80, 30),
+                  viewInsets: EdgeInsets.only(bottom: 200)),
+              child: LiquidGlassAdaptiveNavigation(
+                  respectSafeArea: respectSafeArea,
+                  body: Builder(builder: (context) {
+                    contentMedia = MediaQuery.of(context);
+                    return const SizedBox(key: ValueKey('content'));
+                  }),
+                  navigationBar: LiquidGlassNavBar(
+                      currentIndex: 0, onTap: (_) {}, items: _items)))));
       final nav = tester.getRect(find.byType(LiquidGlassNavBar));
       final content = tester.getRect(find.byKey(const ValueKey('content')));
-      expect(content.left, respectSafeArea ? 56 : 16);
-      expect(nav.right, respectSafeArea ? 704 : 784);
-      expect(nav.top, respectSafeArea ? 36 : 16);
       expect(nav.bottom, 384);
-      expect(content.bottom, 384);
+      expect(content.bottom + 16, nav.top);
       expect(contentMedia.viewInsets, EdgeInsets.zero);
       expect(
           contentMedia.padding,

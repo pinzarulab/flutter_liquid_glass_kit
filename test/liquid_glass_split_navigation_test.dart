@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_liquid_glass_kit/flutter_liquid_glass_kit.dart';
 
@@ -63,7 +64,8 @@ void main() {
           final surfaces = find.byType(PlatformGlass);
           final main = tester.getRect(surfaces.first);
           final last = tester.getRect(surfaces.last);
-          if (layout == LiquidGlassNavBarLayout.sidebar) {
+          if (layout == LiquidGlassNavBarLayout.sidebar &&
+              defaultTargetPlatform != TargetPlatform.android) {
             expect(last.top, main.bottom + 14);
           } else if (direction == TextDirection.ltr) {
             expect(last.left, main.right + 14);
@@ -124,24 +126,29 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets(
-      'adaptive iOS forwards split preference to the system tab controller',
+  testWidgets('adaptive iOS splits into two native bottom surfaces',
       (tester) async {
     await tester.pumpWidget(MaterialApp(
         home: LiquidGlassAdaptiveNavigation(
-      body: const SizedBox(),
-      navigationBar: LiquidGlassNavBar(
-        separateLastItem: true,
-        currentIndex: 3,
-        onTap: (_) {},
-        items: _items,
-      ),
-    )));
-    final view = tester.widget<UiKitView>(find.byType(UiKitView));
-    final params = view.creationParams! as Map;
-    expect(params['separateLastItem'], isTrue);
-    expect(params['currentIndex'], 3);
-    expect((params['items'] as List).length, 4);
-    expect(view.viewType, 'flutter_liquid_glass_kit/system_navigation');
+            body: const SizedBox(),
+            navigationBar: LiquidGlassNavBar(
+                separateLastItem: true,
+                currentIndex: 3,
+                onTap: (_) {},
+                items: _items))));
+    final views = tester
+        .widgetList<UiKitView>(find.byType(UiKitView))
+        .where((view) =>
+            view.viewType == 'flutter_liquid_glass_kit/native_nav_bar')
+        .toList();
+    expect(views, hasLength(2));
+    expect(
+        views.every((view) =>
+            view.viewType == 'flutter_liquid_glass_kit/native_nav_bar'),
+        isTrue);
+    expect((views.first.creationParams as Map)['currentIndex'], -1);
+    expect((views.last.creationParams as Map)['currentIndex'], 0);
+    expect((views.first.creationParams as Map)['items'], hasLength(3));
+    expect((views.last.creationParams as Map)['items'], hasLength(1));
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 }

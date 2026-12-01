@@ -391,6 +391,13 @@ class LiquidGlassNavBarView: NSObject, FlutterPlatformView, UITabBarDelegate {
       }
 
       switch call.method {
+      case "update":
+        if let args = call.arguments as? [String: Any] {
+          self.appearanceArguments = args
+          self.applyAppearance(args: args)
+          self.applyItems(args: args)
+        }
+        result(nil)
       case "setCurrentIndex":
         if let index = call.arguments as? Int {
           self.setCurrentIndex(index, animated: true)
@@ -479,13 +486,10 @@ class LiquidGlassNavBarView: NSObject, FlutterPlatformView, UITabBarDelegate {
 
     items = rawItems.enumerated().map { index, raw in
       let label = showLabels ? (raw["label"] as? String ?? "") : nil
-      let imageName = raw["iosSystemImage"] as? String ?? "circle"
-      let selectedImageName = raw["iosSelectedSystemImage"] as? String
-        ?? imageName
       let item = UITabBarItem(
         title: label,
-        image: UIImage(systemName: imageName),
-        selectedImage: UIImage(systemName: selectedImageName)
+        image: liquidGlassNavigationImage(raw),
+        selectedImage: liquidGlassNavigationImage(raw, selected: true)
       )
       item.tag = index
       if let badge = raw["badge"] as? Int, badge > 0 {
@@ -773,4 +777,18 @@ struct LiquidGlassSurface: View {
         )
     }
   }
+}
+
+// Explicit SF Symbols keep their native tinting. Flutter icon snapshots already
+// contain the resolved active/inactive colors and may be multicolor images.
+func liquidGlassNavigationImage(_ item: [String: Any], selected: Bool = false) -> UIImage? {
+  if selected, let symbol = item["iosSelectedSystemImage"] as? String,
+     let image = UIImage(systemName: symbol) { return image }
+  if let symbol = item["iosSystemImage"] as? String,
+     let image = UIImage(systemName: symbol) { return image }
+  let bytes = (selected ? item["selectedIconPng"] : nil) as? FlutterStandardTypedData
+    ?? item["iconPng"] as? FlutterStandardTypedData
+  guard let bytes else { return nil }
+  let scale = max(1, (item["iconScale"] as? NSNumber)?.doubleValue ?? 3)
+  return UIImage(data: bytes.data, scale: CGFloat(scale))?.withRenderingMode(.alwaysOriginal)
 }

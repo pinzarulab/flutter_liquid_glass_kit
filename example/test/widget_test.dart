@@ -13,7 +13,7 @@ import 'package:example/app.dart';
 
 void main() {
   testWidgets(
-    'resizing changes layout while preserving selection',
+    'resizing preserves the configured desktop layout and selection',
     (tester) async {
       tester.view.physicalSize = const Size(1200, 800);
       tester.view.devicePixelRatio = 1;
@@ -47,7 +47,7 @@ void main() {
       final navBar = tester.widget<LiquidGlassNavBar>(
         find.byType(LiquidGlassNavBar),
       );
-      expect(navBar.layout, LiquidGlassNavBarLayout.bottom);
+      expect(navBar.layout, LiquidGlassNavBarLayout.sidebar);
       expect(navBar.currentIndex, 2);
       expect(find.text('Saved Surfaces'), findsOneWidget);
       expect(tester.takeException(), isNull);

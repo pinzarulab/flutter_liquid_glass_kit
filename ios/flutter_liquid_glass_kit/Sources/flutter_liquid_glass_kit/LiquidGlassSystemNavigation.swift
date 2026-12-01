@@ -34,6 +34,7 @@ private final class SystemNavigationHost: UIView {
   var onAttach: (() -> Void)?
   var onLayout: (() -> Void)?
   weak var interactiveView: UIView?
+  var usesVerticalControls = false
 
   override func didMoveToWindow() {
     super.didMoveToWindow()
@@ -48,7 +49,8 @@ private final class SystemNavigationHost: UIView {
   // The transparent content area belongs to Flutter; only system controls
   // should receive native touches.
   override func hitTest(_ point: CGPoint, with event: UIEvent?) -> UIView? {
-    guard let hit = super.hitTest(point, with: event) else { return nil }
+    guard usesVerticalControls,
+          let hit = super.hitTest(point, with: event) else { return nil }
     if let bar = interactiveView,
        bar.convert(bar.bounds, to: self).contains(point) { return hit }
     var ancestor: UIView? = hit
@@ -67,6 +69,7 @@ private final class LiquidGlassSystemNavigationView: NSObject,
   private let channel: FlutterMethodChannel
   private var descriptors: NSArray = []
   private var lastContentFrame: CGRect?
+  private var lastVerticalControls: Bool?
 
   init(frame: CGRect, viewId: Int64, messenger: FlutterBinaryMessenger,
        arguments: [String: Any]) {
@@ -78,6 +81,7 @@ private final class LiquidGlassSystemNavigationView: NSObject,
     controller.delegate = self
     controller.view.backgroundColor = .clear
     host.interactiveView = controller.tabBar
+    controller.tabBar.alpha = 0
     if #available(iOS 18.0, *) { controller.mode = .tabBar }
     host.backgroundColor = .clear
     host.onAttach = { [weak self] in self?.attachController() }
@@ -139,10 +143,9 @@ private final class LiquidGlassSystemNavigationView: NSObject,
       let pages = rawItems.map { raw in
         let page = UIViewController()
         page.view.backgroundColor = .clear
-        let image = raw["iosSystemImage"] as? String ?? "circle"
         page.tabBarItem = UITabBarItem(title: raw["label"] as? String,
-          image: UIImage(systemName: image),
-          selectedImage: UIImage(systemName: raw["iosSelectedSystemImage"] as? String ?? image))
+          image: liquidGlassNavigationImage(raw),
+          selectedImage: liquidGlassNavigationImage(raw, selected: true))
         if let badge = raw["badge"] as? Int, badge > 0 {
           page.tabBarItem.badgeValue = String(badge)
         }
@@ -183,11 +186,23 @@ private final class LiquidGlassSystemNavigationView: NSObject,
   private func reportContentFrame() {
     guard host.window != nil, let content = controller.selectedViewController?.view else { return }
     let frame = content.convert(content.safeAreaLayoutGuide.layoutFrame, to: host)
-    guard !frame.isEmpty, frame != lastContentFrame else { return }
+    let barFrame = controller.tabBar.convert(controller.tabBar.bounds, to: host)
+    // Ask the actual system control geometry, rather than guessing from the
+    // screen size or device name. UIKit chooses the status-bar edge in Duo
+    // poses and Split View. Horizontal navigation stays with the Flutter shell
+    // so its configured highlight animation remains available.
+    let vertical = !barFrame.isEmpty && barFrame.height > barFrame.width
+    host.usesVerticalControls = vertical
+    controller.tabBar.alpha = vertical ? 1 : 0
+    guard !frame.isEmpty,
+          frame != lastContentFrame || vertical != lastVerticalControls else { return }
     lastContentFrame = frame
+    lastVerticalControls = vertical
     DispatchQueue.main.async { [weak self] in
-      self?.channel.invokeMethod("layout", arguments:
-        [frame.minX, frame.minY, frame.width, frame.height])
+      self?.channel.invokeMethod("layout", arguments: [
+        "contentFrame": [frame.minX, frame.minY, frame.width, frame.height],
+        "vertical": vertical,
+      ])
     }
   }
 

@@ -169,26 +169,31 @@ the directional start (left in LTR, right in RTL), using `horizontalPadding`,
 in the page content if overlap is unwanted. `iosBottomPadding` only applies
 to bottom layout.
 
-Choose the layout with a `LayoutBuilder` in your app shell based on available
-window width, or use `LiquidGlassAdaptiveNavigation` to use free content margins
-automatically. Apps can also retain either explicit layout at any width.
-`height`, scroll-driven resizing, and dock indicator animation settings only
-apply to bottom layout.
+Phone navigation stays at the bottom, with native adaptive placement on iPhone
+Duo: when the system uses vertical controls, tabs sit on the status-bar side.
+UIKit chooses the correct edge across device poses and Split View; inner-display
+portrait retains horizontal navigation. This follows Apple’s
+[designing for iPhone Duo guidance](https://developer.apple.com/design/human-interface-guidelines/designing-for-iphone-duo).
+Use `LiquidGlassAdaptiveNavigation` for this native integration.
 
-#### Native iPhone navigation and adaptive desktop layouts
+On desktop, developers select the layout explicitly; window width
+does not change it. Your app can use `LayoutBuilder` to supply different desktop
+parameters at its own breakpoints.
 
-`LiquidGlassAdaptiveNavigation` uses a standard UIKit tab-bar controller on
-iOS. UIKit manages the Liquid Glass shape, selection indicator, safe-area
-insets, and placement beneath the status bar when tabs become vertical on Duo.
-It follows the system as the device folds, rotates, or enters Split View.
-Provide `iosSystemImage` and `iosSelectedSystemImage` for each destination.
-Flutter page state and controlled selection remain in your app.
+#### Content and desktop placement
+
+`LiquidGlassAdaptiveNavigation` reserves space for the requested navigation and
+preserves page state during resizing. Set `navigationBar.layout` to `bottom` or
+`sidebar` on desktop, and use `sidebarSide` for `start`, `end`, `left`, or `right`.
+Directional edges follow the app's reading direction.
 
 ```dart
 Scaffold(
   body: LiquidGlassAdaptiveNavigation(
     contentMaxWidth: 560,
+    sidebarSide: LiquidGlassNavBarSide.right,
     navigationBar: LiquidGlassNavBar(
+      layout: LiquidGlassNavBarLayout.sidebar, // Desktop; Duo follows UIKit.
       attachment: LiquidGlassNavBarAttachment.attached,
       currentIndex: currentIndex,
       onTap: (index) => setState(() => currentIndex = index),
@@ -199,26 +204,35 @@ Scaffold(
 )
 ```
 
-On desktop and other Flutter renderers, `attachment` supports `floating`
-(default) and `attached`. Floating sidebars have 20-point outer corners with
-matching inset selection corners. Attached navigation sits flush against the
-window edge with square outer corners. Desktop navigation omits drop shadows;
-other glass components retain their own shadow settings. Attached panels use
-the Flutter glass surface to keep their edges square, including on macOS;
-floating macOS sidebars retain native glass. An explicit
-`borderRadius` overrides the default surface shape. UIKit controls the native
-iOS presentation, so these Flutter shape and attachment settings do not
-replace the system tab-bar design.
+`contentMaxWidth`, `contentAlignment`, `margin`, and `gap` configure the content
+area. `sidebarShowLabels` affects desktop sidebars only. Content uses the space
+remaining beside an explicit sidebar, even in a narrow desktop window.
 
-The Flutter layout measures margins beside width-constrained content and uses
-the larger free margin for a sidebar, breaking ties at the directional start.
-If neither side fits `sidebarWidth` plus `gap`, it uses a bottom bar. Configure
-`contentMaxWidth`, `contentAlignment`, `margin`, and `gap` for your app shell;
-`sidebarShowLabels` affects Flutter sidebars only. The demo includes a
-Floating/Attached desktop switch.
+`attachment` supports `floating` (default) and `attached` on Flutter renderers.
+Floating sidebars have 20-point outer corners and matching inset selection
+corners. Attached navigation sits flush against the window edge with square
+outer corners. Desktop navigation omits drop shadows. Attached macOS panels use
+Flutter glass for square edges; floating macOS sidebars retain native glass.
+An explicit `borderRadius` overrides the default surface shape. The native iOS
+bottom bar retains UIKit's shape and selection behavior by default. Duo vertical
+navigation uses the system tab bar, including its shape, animation, spacing,
+and prominent final tab where supported. Desktop layout and side parameters
+do not override Duo’s system placement.
 
-This follows Apple's [Designing for iPhone Duo](https://developer.apple.com/design/human-interface-guidelines/designing-for-iphone-duo)
-guidance to use standard system navigation and preserve its default placement.
+Native iOS uses `icon` and `activeIcon` automatically when `iosSystemImage` is
+omitted. `Image.asset`, `Image.memory`, and custom Flutter icon widgets work
+in both native bottom tabs and Duo navigation. Images are fitted into a
+25-point icon area and keep their colors; `Icon` and text widgets inherit
+active/inactive colors. Optional `iosSystemImage` and
+`iosSelectedSystemImage` names take precedence when you want SF Symbols.
+
+```dart
+LiquidGlassNavItem(
+  icon: Image.asset('assets/icons/inbox.png', width: 24, height: 24),
+  activeIcon: Image.asset('assets/icons/inbox_selected.png', width: 24, height: 24),
+  label: 'Inbox',
+)
+```
 
 #### Separate the final destination
 
@@ -238,11 +252,9 @@ LiquidGlassNavBar(
 Flutter bottom layouts place it at the directional end; sidebars place it below
 the primary group. Both floating and attached presentations support splitting.
 Selection, badges, active icons and inherited settings apply to both surfaces.
-`splitGap` controls Flutter spacing. Adaptive iOS navigation uses the system's
-prominent-tab presentation on iOS 27 and later; older iOS versions retain their
-standard grouped tabs. UIKit chooses the native spacing and adapts the split
-to the available layout. The demo separates Profile and includes a desktop
-“Separate last” toggle.
+`splitGap` controls spacing between the surfaces, including native iOS bottom
+bars. Duo’s native vertical bar uses the system’s prominent-tab treatment on
+supported iOS versions. The demo separates Profile and includes a desktop “Separate last” toggle.
 
 On the Flutter fallback, users can hold and drag the selection indicator. Icons
 and labels preview the item under the indicator, but navigation occurs only
@@ -250,21 +262,35 @@ after release. Cancelling restores the current item. During horizontal dragging,
 the indicator stretches vertically in proportion to finger speed and relaxes
 when movement pauses.
 
-Choose a built-in Android indicator animation:
+Choose a highlight animation:
 
 ```dart
 LiquidGlassNavBar(
   currentIndex: currentIndex,
   onTap: onTap,
-  androidAnimationStyle: LiquidGlassNavBarAnimationStyle.elastic,
+  animationStyle: LiquidGlassNavBarAnimationStyle.fade,
+  animationDuration: const Duration(milliseconds: 360),
   items: items,
 )
 ```
 
-Available styles are `liquid`, `elastic`, `pulse`, and `smooth`. These fallback
-dock animations also apply on macOS and Windows. The value can be changed at
-runtime like any other widget property. For complete control, provide a
-geometry resolver:
+Available dock styles are `liquid`, `elastic`, `pulse`, `smooth`, and `fade`.
+`fade` fades out the old highlight during the first half, then fades in the new
+highlight during the second half. Icons, labels, glass surfaces, and page content
+stay visible. It also works with desktop sidebars and split navigation.
+
+`animationDuration` defaults to 360 ms. Interrupted taps continue from the current
+highlight position and opacity, and Reduce Motion makes selection immediate.
+The new `animationStyle` parameter overrides the existing `androidAnimationStyle`
+parameter, which remains supported.
+
+On iOS, choosing `fade` renders Flutter destinations over native glass so only
+the highlight can fade; supply Flutter `icon` and `activeIcon` widgets for this
+style. Duo vertical navigation keeps the native system selection animation.
+Other styles retain the native UIKit tab bar and system animation timing.
+The other preset styles animate the Flutter bottom dock; sidebars retain their
+standard selection treatment. For custom dock geometry, provide a resolver
+(which takes precedence over the preset animation):
 
 ```dart
 LiquidGlassNavBar(
@@ -322,9 +348,9 @@ target platform. Scroll resizing is disabled on web.
 
 `icon` and `activeIcon` accept arbitrary widgets and inherit the active
 `IconTheme` and `DefaultTextStyle`. Do not set an explicit colour when the
-widget should follow selected/unselected styling. Native iOS uses SF Symbol
-names from `iosSystemImage` and `iosSelectedSystemImage`; when omitted, it uses
-the neutral `circle` symbol.
+widget should follow selected/unselected styling. Native iOS uses explicit SF Symbol
+names from `iosSystemImage` and `iosSelectedSystemImage` when provided. Otherwise,
+it renders `icon` and `activeIcon` as native images, preserving image colors.
 
 ## Native Apple fidelity
 

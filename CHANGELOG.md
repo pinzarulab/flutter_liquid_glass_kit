@@ -1,3 +1,13 @@
+## 2.3.0
+
+- Keep ordinary phone navigation at the bottom and restore native iPhone Duo placement on the status-bar side for vertical controls, including pose changes and Split View. Preserve bottom highlight animation in horizontal layouts.
+- Let desktop apps explicitly select bottom or sidebar layout and choose the sidebar edge with `LiquidGlassNavBarSide`; reserve content space without automatic placement changes.
+- Add `animationStyle`, `animationDuration`, and the `fade` highlight animation: fade out the previous selection, then fade in the new one, including sidebars and split surfaces.
+- Make Flutter highlight transitions quicker, preserve continuity during rapid taps, and honor Reduce Motion. Keep `androidAnimationStyle` supported.
+- Use the native iOS bottom bar by default; choosing fade uses Flutter destinations over native glass. Update the example and navigation documentation.
+- - Fix native iOS navigation showing circle placeholders when destinations only provide Flutter icons or images. Render `icon` and `activeIcon` into native images for bottom bars and Duo navigation, preserving image colors and explicit SF Symbol overrides.
+- Refresh native destinations when images finish loading or icon widgets, colors, labels, and badges change; dispose offscreen rendering resources with the navigation bar.
+
 ## 2.2.1
 
 - Fix the non working onTap in some specific cases. 
