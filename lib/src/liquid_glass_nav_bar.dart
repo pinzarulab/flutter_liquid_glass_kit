@@ -1176,6 +1176,7 @@ class _NativeIOSNavBarState extends State<_NativeIOSNavBar> {
         viewType: 'flutter_liquid_glass_kit/native_nav_bar',
         creationParams: _creationParams,
         creationParamsCodec: const StandardMessageCodec(),
+        gestureBlockingPolicy: UiKitViewGestureBlockingPolicy.doNotBlockGesture,
         onPlatformViewCreated: (id) {
           final channel =
               MethodChannel('flutter_liquid_glass_kit/native_nav_bar_$id');

@@ -1,3 +1,7 @@
+# 2.3.1
+
+- Fix the bugs with tapping on item except selected one.
+
 ## 2.3.0
 
 - Keep ordinary phone navigation at the bottom and restore native iPhone Duo placement on the status-bar side for vertical controls, including pose changes and Split View. Preserve bottom highlight animation in horizontal layouts.
