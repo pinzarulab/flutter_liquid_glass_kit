@@ -1,3 +1,7 @@
+## 2.3.4
+
+- Keep UIKit selection animations on iOS when `fade` is configured. On Flutter bars, shrink the highlight as it fades out on tap, and keep it opaque with a slight lift while sliding.
+
 ## 2.3.3
 
 - Preserve the full native iOS navigation rim, shadow, and selection motion by allocating transparent effect space around the platform view instead of clipping at the tab bar's content edge. Keep the bar's layout size and position unchanged, and keep effects covered by Flutter overlays.

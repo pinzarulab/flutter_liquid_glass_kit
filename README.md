@@ -275,19 +275,18 @@ LiquidGlassNavBar(
 ```
 
 Available dock styles are `liquid`, `elastic`, `pulse`, `smooth`, and `fade`.
-`fade` fades out the old highlight during the first half, then fades in the new
-highlight during the second half. Icons, labels, glass surfaces, and page content
-stay visible. It also works with desktop sidebars and split navigation.
+`fade` shrinks and fades out the old highlight on selection, then grows and
+fades in the new one. When you drag the Flutter dock highlight, it grows
+slightly, stays fully visible, and returns to its resting size as it settles.
+The tap transition also works with desktop sidebars and split navigation.
 
 `animationDuration` defaults to 360 ms. Interrupted taps continue from the current
 highlight position and opacity, and Reduce Motion makes selection immediate.
 The new `animationStyle` parameter overrides the existing `androidAnimationStyle`
 parameter, which remains supported.
 
-On iOS, choosing `fade` renders Flutter destinations over native glass so only
-the highlight can fade; supply Flutter `icon` and `activeIcon` widgets for this
-style. Duo vertical navigation keeps the native system selection animation.
-Other styles retain the native UIKit tab bar and system animation timing.
+On iOS, bottom tabs and Duo navigation use the native UIKit selection animation
+and timing regardless of `animationStyle`.
 The other preset styles animate the Flutter bottom dock; sidebars retain their
 standard selection treatment. For custom dock geometry, provide a resolver
 (which takes precedence over the preset animation):

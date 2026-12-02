@@ -51,7 +51,8 @@ enum LiquidGlassNavBarAnimationStyle {
   /// Restrained movement with minimal shape distortion.
   smooth,
 
-  /// Fades the old highlight out, then fades it in at the new destination.
+  /// Shrinks and fades out the old highlight, then grows and fades in the new
+  /// one. Dragging lifts the highlight slightly and keeps it opaque.
   fade,
 }
 
@@ -255,8 +256,7 @@ class LiquidGlassNavBar extends StatelessWidget {
   final LiquidGlassNavBarAnimationStyle? _animationStyle;
 
   /// Highlight animation. Overrides the legacy [androidAnimationStyle] name.
-  /// The fade style uses Flutter destinations over platform glass on iOS too.
-  /// Native vertical Duo navigation keeps the system selection animation.
+  /// Native iOS bars, including Duo, use the system selection animation.
   LiquidGlassNavBarAnimationStyle get animationStyle =>
       _animationStyle ?? androidAnimationStyle;
 
@@ -277,8 +277,7 @@ class LiquidGlassNavBar extends StatelessWidget {
   /// Built-in Flutter fallback indicator animation.
   ///
   /// Ignored when [androidAnimationResolver] is supplied.
-  /// Fade also applies to desktop sidebars. Native iOS uses its system
-  /// animation unless fade is selected.
+  /// Fade also applies to desktop sidebars.
   final LiquidGlassNavBarAnimationStyle androidAnimationStyle;
 
   /// Optional custom Flutter fallback indicator geometry resolver.
@@ -407,7 +406,7 @@ class LiquidGlassNavBar extends StatelessWidget {
       );
     }
     final isNativeIOS = !kIsWeb && defaultTargetPlatform == TargetPlatform.iOS;
-    if (isNativeIOS && animationStyle != LiquidGlassNavBarAnimationStyle.fade) {
+    if (isNativeIOS) {
       return _NativeIOSNavBar(
         items: groupItems,
         currentIndex: selectionVisible ? groupIndex : -1,
@@ -440,9 +439,7 @@ class LiquidGlassNavBar extends StatelessWidget {
           ? null
           : defaultTargetPlatform == TargetPlatform.android
               ? androidScrollConfiguration ?? scrollConfiguration
-              : defaultTargetPlatform == TargetPlatform.iOS
-                  ? iosScrollConfiguration ?? scrollConfiguration
-                  : scrollConfiguration,
+              : scrollConfiguration,
     );
   }
 }
@@ -844,6 +841,8 @@ double _selectionFade(double progress, double from, double to) => progress < 0.5
     ? from * (1 - Curves.easeInCubic.transform(progress * 2))
     : to * Curves.easeOutCubic.transform((progress - 0.5) * 2);
 
+double _selectionFadeScale(double opacity) => 0.9 + 0.1 * opacity;
+
 class _SidebarSelectionFade extends StatefulWidget {
   const _SidebarSelectionFade(
       {required this.selected,
@@ -909,9 +908,12 @@ class _SidebarSelectionFadeState extends State<_SidebarSelectionFade>
           animation: _controller,
           builder: (context, _) => Opacity(
             opacity: _opacity,
-            child: DecoratedBox(
-                decoration: BoxDecoration(
-                    color: widget.color, borderRadius: widget.radius)),
+            child: Transform.scale(
+              scale: _selectionFadeScale(_opacity),
+              child: DecoratedBox(
+                  decoration: BoxDecoration(
+                      color: widget.color, borderRadius: widget.radius)),
+            ),
           ),
         ),
       );
@@ -1444,6 +1446,7 @@ class _LiquidGlassDockState extends State<_LiquidGlassDock>
 
   late double _fadeFromOpacity;
   late double _fadeTargetOpacity;
+  bool _settlingDrag = false;
   bool _reduceMotion = false;
 
   bool get _usesFade =>
@@ -1452,7 +1455,7 @@ class _LiquidGlassDockState extends State<_LiquidGlassDock>
 
   double get _highlightOpacity => _dragCenter.value != null
       ? 1
-      : _usesFade
+      : _usesFade && !_settlingDrag
           ? _selectionFade(
               _controller.value, _fadeFromOpacity, _fadeTargetOpacity)
           : (widget.selectionVisible ? 1 : 0);
@@ -1515,19 +1518,30 @@ class _LiquidGlassDockState extends State<_LiquidGlassDock>
     if (oldWidget.currentIndex != widget.currentIndex ||
         oldWidget.selectionVisible != widget.selectionVisible) {
       _scrollBehavior.expand();
-      _fromPosition = _currentBlobPosition();
-      _fadeFromOpacity = _highlightOpacity;
-      _fadeTargetOpacity = widget.selectionVisible ? 1 : 0;
-      _toPosition = widget.currentIndex.toDouble();
-      _controller.stop();
-      if (_reduceMotion || widget.animationDuration == Duration.zero) {
-        _controller.value = 1;
-      } else {
-        _controller.forward(from: 0);
+      // The controlled index update acknowledges a drag already settling.
+      if (!_settlingDrag ||
+          _toPosition != widget.currentIndex ||
+          !widget.selectionVisible) {
+        _fromPosition = _currentBlobPosition();
+        _fadeFromOpacity = _settlingDrag
+            ? (oldWidget.selectionVisible ? 1 : 0)
+            : _highlightOpacity;
+        _fadeTargetOpacity = widget.selectionVisible ? 1 : 0;
+        _settlingDrag = false;
+        _toPosition = widget.currentIndex.toDouble();
+        _animateSelection();
       }
     }
     if (oldWidget.scrollConfiguration != widget.scrollConfiguration) {
       _scrollBehavior.update(context, widget.scrollConfiguration);
+    }
+  }
+
+  void _animateSelection() {
+    if (_reduceMotion || widget.animationDuration == Duration.zero) {
+      _controller.value = 1;
+    } else {
+      _controller.forward(from: 0);
     }
   }
 
@@ -1611,6 +1625,7 @@ class _LiquidGlassDockState extends State<_LiquidGlassDock>
         selectItem ? _indexForCenter(center, itemWidth) : widget.currentIndex;
     _fromPosition = center / itemWidth - 0.5;
     _toPosition = target.toDouble();
+    _settlingDrag = _usesFade;
     _dragIndex.value = null;
     _dragCenter.value = null;
     _lastDragCenter = null;
@@ -1620,13 +1635,7 @@ class _LiquidGlassDockState extends State<_LiquidGlassDock>
       ..stop()
       ..value = 1;
     _holdController.reverse();
-    _fadeFromOpacity = 1;
-    _fadeTargetOpacity = widget.selectionVisible ? 1 : 0;
-    if (_reduceMotion || widget.animationDuration == Duration.zero) {
-      _controller.value = 1;
-    } else {
-      _controller.forward(from: 0);
-    }
+    _animateSelection();
 
     if (selectItem) {
       _scrollBehavior.expand();
@@ -1696,7 +1705,9 @@ class _LiquidGlassDockState extends State<_LiquidGlassDock>
         Curves.easeInOutCubic.transform(progress),
       LiquidGlassNavBarAnimationStyle.smooth =>
         Curves.easeOutCubic.transform(progress),
-      LiquidGlassNavBarAnimationStyle.fade => progress < 0.5 ? 0 : 1,
+      LiquidGlassNavBarAnimationStyle.fade => _settlingDrag
+          ? Curves.easeOutCubic.transform(progress)
+          : (progress < 0.5 ? 0 : 1),
     };
   }
 
@@ -1726,7 +1737,7 @@ class _LiquidGlassDockState extends State<_LiquidGlassDock>
           14 * hold + 14 * transitionPulse + 6 * speedFactor,
           14 * hold + 14 * transitionPulse + 18 * speedFactor,
         ),
-      LiquidGlassNavBarAnimationStyle.fade => (4 * hold, 4 * hold),
+      LiquidGlassNavBarAnimationStyle.fade => (0.0, 0.0),
       LiquidGlassNavBarAnimationStyle.smooth => (
           10 * hold + 4 * transitionPulse,
           8 * hold + 5 * transitionPulse + 10 * speedFactor,
@@ -1827,17 +1838,25 @@ class _LiquidGlassDockState extends State<_LiquidGlassDock>
                                 key: const ValueKey(
                                     'liquid-glass-nav-highlight-opacity'),
                                 opacity: opacity,
-                                child: DecoratedBox(
-                                  key: const ValueKey(
-                                      'liquid-glass-nav-indicator'),
-                                  decoration: BoxDecoration(
-                                    color: widget.indicatorColor
-                                        .withValues(alpha: 0.28),
-                                    borderRadius:
-                                        BorderRadius.circular(rect.height / 2),
-                                    border: Border.all(
-                                      color:
-                                          Colors.white.withValues(alpha: 0.14),
+                                child: Transform.scale(
+                                  scale: !_usesFade
+                                      ? 1
+                                      : _dragCenter.value != null ||
+                                              _settlingDrag
+                                          ? 1 + 0.06 * _holdController.value
+                                          : _selectionFadeScale(opacity),
+                                  child: DecoratedBox(
+                                    key: const ValueKey(
+                                        'liquid-glass-nav-indicator'),
+                                    decoration: BoxDecoration(
+                                      color: widget.indicatorColor
+                                          .withValues(alpha: 0.28),
+                                      borderRadius: BorderRadius.circular(
+                                          rect.height / 2),
+                                      border: Border.all(
+                                        color: Colors.white
+                                            .withValues(alpha: 0.14),
+                                      ),
                                     ),
                                   ),
                                 ),

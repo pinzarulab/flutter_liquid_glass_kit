@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show PlatformViewHitTestBehavior;
 import 'package:flutter/services.dart';
@@ -119,9 +120,17 @@ void main() {
         expect(tester.state(find.byType(TextField)), same(fieldState));
         expect(find.text('Keep draft'), findsOneWidget);
       }
-      await tester.tap(find.text('Saved'));
-      await tester.pumpAndSettle();
-      expect(selected, 1);
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        expect(
+            find.byWidgetPredicate((widget) =>
+                widget is UiKitView &&
+                widget.viewType == 'flutter_liquid_glass_kit/native_nav_bar'),
+            findsOneWidget);
+      } else {
+        await tester.tap(find.text('Saved'));
+        await tester.pumpAndSettle();
+        expect(selected, 1);
+      }
       expect(tester.takeException(), isNull);
     },
         variant: const TargetPlatformVariant(
@@ -155,7 +164,8 @@ void main() {
     // System Duo host must stay behind and hit-test transparent while
     // horizontal so it never steals taps or slides from native_nav_bar.
     expect(views.first.viewType, 'flutter_liquid_glass_kit/system_navigation');
-    expect(views.first.hitTestBehavior, PlatformViewHitTestBehavior.transparent);
+    expect(
+        views.first.hitTestBehavior, PlatformViewHitTestBehavior.transparent);
     expect(views.last.viewType, 'flutter_liquid_glass_kit/native_nav_bar');
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
@@ -209,8 +219,8 @@ void main() {
 
     final navViews = tester
         .widgetList<UiKitView>(find.byType(UiKitView))
-        .where(
-            (view) => view.viewType == 'flutter_liquid_glass_kit/native_nav_bar')
+        .where((view) =>
+            view.viewType == 'flutter_liquid_glass_kit/native_nav_bar')
         .toList();
     expect(navViews, hasLength(2));
     expect((navViews.first.creationParams as Map)['dark'], isTrue);
@@ -346,7 +356,7 @@ void main() {
     field = tester.getRect(find.byType(TextField));
     expect(field.left, greaterThanOrEqualTo(116));
     expect(tester.state(find.byType(TextField)), same(fieldState));
-    // Horizontal system placement restores the configured bottom highlight.
+    // Horizontal system placement restores the native split bottom bar.
     await send('layout', {
       'contentFrame': [0, 24, 800, 480],
       'vertical': false
@@ -360,6 +370,11 @@ void main() {
     expect(tester.state(find.byType(TextField)), same(fieldState));
     expect(find.text('Keep draft'), findsOneWidget);
     expect(find.byKey(const ValueKey('liquid-glass-nav-highlight-opacity')),
+        findsNothing);
+    expect(
+        find.byWidgetPredicate((widget) =>
+            widget is UiKitView &&
+            widget.viewType == 'flutter_liquid_glass_kit/native_nav_bar'),
         findsNWidgets(2));
     expect(tester.takeException(), isNull);
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
