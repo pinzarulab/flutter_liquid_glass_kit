@@ -80,13 +80,15 @@ private final class LiquidGlassSystemNavigationView: NSObject,
     super.init()
     controller.delegate = self
     controller.view.backgroundColor = .clear
-    controller.view.clipsToBounds = true
-    controller.tabBar.clipsToBounds = true
+    controller.view.clipsToBounds = false
+    // The full-window host already contains the effect area on Duo.
+    controller.tabBar.clipsToBounds = false
     host.interactiveView = controller.tabBar
+    host.isUserInteractionEnabled = false
     controller.tabBar.alpha = 0
     if #available(iOS 18.0, *) { controller.mode = .tabBar }
     host.backgroundColor = .clear
-    host.clipsToBounds = true
+    host.clipsToBounds = false
     host.onAttach = { [weak self] in self?.attachController() }
     host.onLayout = { [weak self] in
       guard let self else { return }
@@ -196,6 +198,7 @@ private final class LiquidGlassSystemNavigationView: NSObject,
     // so its configured highlight animation remains available.
     let vertical = !barFrame.isEmpty && barFrame.height > barFrame.width
     host.usesVerticalControls = vertical
+    host.isUserInteractionEnabled = vertical
     controller.tabBar.alpha = vertical ? 1 : 0
     guard !frame.isEmpty,
           frame != lastContentFrame || vertical != lastVerticalControls else { return }

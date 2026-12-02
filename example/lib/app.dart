@@ -115,7 +115,7 @@ class _GlassShowcaseState extends State<GlassShowcase> {
                 sidebarWidth: 240,
                 currentIndex: _navIndex,
                 onTap: _setNavIndex,
-                animationStyle: LiquidGlassNavBarAnimationStyle.fade,
+                //animationStyle: LiquidGlassNavBarAnimationStyle.fade,
                 scrollConfiguration:
                     const LiquidGlassNavBarScrollConfiguration(),
                 androidScrollConfiguration:

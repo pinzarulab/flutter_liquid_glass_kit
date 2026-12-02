@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show PlatformViewHitTestBehavior;
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter_liquid_glass_kit/flutter_liquid_glass_kit.dart';
@@ -144,8 +145,135 @@ void main() {
     final bottom = find.byWidgetPredicate((widget) =>
         widget is UiKitView &&
         widget.viewType == 'flutter_liquid_glass_kit/native_nav_bar');
-    expect(tester.getRect(bottom).height, 64);
-    expect(tester.getRect(bottom).bottom, 584);
+    final bar = tester.getRect(find.byType(LiquidGlassNavBar));
+    final padding = (tester.widget<UiKitView>(bottom).creationParams
+        as Map)['effectPadding'] as double;
+    expect(bar.height, 64);
+    expect(bar.bottom, 584);
+    expect(padding, greaterThan(0));
+    expect(tester.getRect(bottom), bar.inflate(padding));
+    // System Duo host must stay behind and hit-test transparent while
+    // horizontal so it never steals taps or slides from native_nav_bar.
+    expect(views.first.viewType, 'flutter_liquid_glass_kit/system_navigation');
+    expect(views.first.hitTestBehavior, PlatformViewHitTestBehavior.transparent);
+    expect(views.last.viewType, 'flutter_liquid_glass_kit/native_nav_bar');
+  }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+  testWidgets(
+      'native iOS bottom bar wins tap and horizontal slide gestures without blocking nearby body touches',
+      (tester) async {
+    final platformCalls = <MethodCall>[];
+    final createdViews = <String, int>{};
+    tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform_views, (call) async {
+      platformCalls.add(call);
+      if (call.method == 'create') {
+        final args = call.arguments as Map;
+        final viewType = args['viewType'] as String;
+        final id = args['id'] as int;
+        createdViews['$viewType#$id'] = id;
+      }
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger
+        .setMockMethodCallHandler(SystemChannels.platform_views, null));
+
+    var bodyTaps = 0;
+    await tester.pumpWidget(MaterialApp(
+      theme: ThemeData.dark(),
+      home: LiquidGlassAdaptiveNavigation(
+        gap: 8,
+        body: Align(
+          alignment: Alignment.bottomCenter,
+          child: GestureDetector(
+            key: const ValueKey('nearby-body-button'),
+            behavior: HitTestBehavior.opaque,
+            onTap: () => bodyTaps++,
+            child: const SizedBox(width: 200, height: 24),
+          ),
+        ),
+        navigationBar: LiquidGlassNavBar(
+          separateLastItem: true,
+          currentIndex: 0,
+          onTap: (_) {},
+          items: const [
+            LiquidGlassNavItem(icon: Icon(Icons.home), label: 'Home'),
+            LiquidGlassNavItem(icon: Icon(Icons.search), label: 'Search'),
+            LiquidGlassNavItem(icon: Icon(Icons.favorite), label: 'Saved'),
+            LiquidGlassNavItem(icon: Icon(Icons.person), label: 'Profile'),
+          ],
+        ),
+      ),
+    ));
+    await tester.pumpAndSettle();
+
+    final navViews = tester
+        .widgetList<UiKitView>(find.byType(UiKitView))
+        .where(
+            (view) => view.viewType == 'flutter_liquid_glass_kit/native_nav_bar')
+        .toList();
+    expect(navViews, hasLength(2));
+    expect((navViews.first.creationParams as Map)['dark'], isTrue);
+
+    final createCalls = platformCalls
+        .where((call) =>
+            call.method == 'create' &&
+            (call.arguments as Map)['viewType'] ==
+                'flutter_liquid_glass_kit/native_nav_bar')
+        .toList();
+    final mainId = (createCalls.first.arguments as Map)['id'] as int;
+    final lastId = (createCalls.last.arguments as Map)['id'] as int;
+
+    final barRect = tester.getRect(find.byType(LiquidGlassNavBar));
+
+    // 1. Horizontal slide across the main native bar must immediately accept
+    // the gesture on the main bar and never reject it or hand it to Duo host.
+    platformCalls.clear();
+    final slide = await tester.startGesture(
+      Offset(barRect.left + 40, barRect.center.dy),
+    );
+    await slide.moveBy(const Offset(120, 0));
+    await tester.pump();
+    await slide.up();
+    await tester.pump();
+
+    expect(
+      platformCalls.any((call) =>
+          call.method == 'acceptGesture' &&
+          (call.arguments as Map)['id'] == mainId),
+      isTrue,
+    );
+    expect(
+      platformCalls.any((call) =>
+          call.method == 'rejectGesture' &&
+          (call.arguments as Map)['id'] == mainId),
+      isFalse,
+    );
+
+    // 2. Tap on the separated trailing item must accept on the trailing bar,
+    // even where the main bar's 24pt effectPadding overlaps across splitGap.
+    platformCalls.clear();
+    await tester.tapAt(Offset(barRect.right - 20, barRect.center.dy));
+    await tester.pump();
+
+    expect(
+      platformCalls.any((call) =>
+          call.method == 'acceptGesture' &&
+          (call.arguments as Map)['id'] == lastId),
+      isTrue,
+    );
+    expect(
+      platformCalls.any((call) =>
+          call.method == 'rejectGesture' &&
+          (call.arguments as Map)['id'] == lastId),
+      isFalse,
+    );
+
+    // 3. Tapping inside the 24pt effectPadding above the bar still reaches
+    // Flutter body widgets normally.
+    await tester.tap(find.byKey(const ValueKey('nearby-body-button')));
+    await tester.pump();
+    expect(bodyTaps, 1);
   }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
 
   testWidgets(

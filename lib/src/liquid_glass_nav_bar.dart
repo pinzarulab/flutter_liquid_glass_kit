@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart' show PlatformViewHitTestBehavior;
 import 'package:flutter/services.dart';
@@ -731,6 +732,24 @@ class _LiquidGlassAdaptiveNavigationState
                 ),
               ),
             ),
+            if (_isNativeIOS)
+              Positioned.fill(
+                key: const ValueKey('adaptive-navigation-system'),
+                child: IgnorePointer(
+                  ignoring: !_nativeVertical,
+                  child: UiKitView(
+                    viewType: 'flutter_liquid_glass_kit/system_navigation',
+                    hitTestBehavior: _nativeVertical
+                        ? PlatformViewHitTestBehavior.translucent
+                        : PlatformViewHitTestBehavior.transparent,
+                    gestureBlockingPolicy:
+                        UiKitViewGestureBlockingPolicy.doNotBlockGesture,
+                    creationParams: _nativeParameters(context),
+                    creationParamsCodec: const StandardMessageCodec(),
+                    onPlatformViewCreated: _onNativeViewCreated,
+                  ),
+                ),
+              ),
             if (!_nativeVertical && navBounds.width > 0 && navBounds.height > 0)
               Positioned.fromRect(
                 key: const ValueKey('adaptive-navigation-bar'),
@@ -740,19 +759,6 @@ class _LiquidGlassAdaptiveNavigationState
                       ? LiquidGlassNavBarLayout.sidebar
                       : LiquidGlassNavBarLayout.bottom,
                   showLabels: useSidebar ? widget.sidebarShowLabels : null,
-                ),
-              ),
-            if (_isNativeIOS)
-              Positioned.fill(
-                key: const ValueKey('adaptive-navigation-system'),
-                child: UiKitView(
-                  viewType: 'flutter_liquid_glass_kit/system_navigation',
-                  hitTestBehavior: PlatformViewHitTestBehavior.translucent,
-                  gestureBlockingPolicy:
-                      UiKitViewGestureBlockingPolicy.doNotBlockGesture,
-                  creationParams: _nativeParameters(context),
-                  creationParamsCodec: const StandardMessageCodec(),
-                  onPlatformViewCreated: _onNativeViewCreated,
                 ),
               ),
           ],
@@ -1093,7 +1099,12 @@ class _NativeIOSNavBar extends StatefulWidget {
 }
 
 class _NativeIOSNavBarState extends State<_NativeIOSNavBar> {
+  // Keep the bar's layout unchanged while allocating the native rim/shadow
+  // inside the platform view that Flutter composites beneath overlays.
+  static const _effectPadding = 24.0;
+
   MethodChannel? _channel;
+  bool _isDark = true;
   late final _nativeIcons = NativeNavigationIcons(() {
     _channel?.invokeMethod<void>('update', _creationParams);
   });
@@ -1101,6 +1112,8 @@ class _NativeIOSNavBarState extends State<_NativeIOSNavBar> {
 
   Map<String, dynamic> get _creationParams => {
         'items': _nativeIcons.parameters(widget.items),
+        'effectPadding': _effectPadding,
+        'dark': _isDark,
         'currentIndex': widget.currentIndex,
         'tintColorHex': _hex(widget.settings.tintColor ?? Colors.black),
         'tintOpacity': widget.settings.tintOpacity,
@@ -1121,9 +1134,15 @@ class _NativeIOSNavBarState extends State<_NativeIOSNavBar> {
     );
   }
 
+  void _resolveBrightness() {
+    _isDark = Theme.of(context).brightness == Brightness.dark ||
+        widget.inactiveColor.computeLuminance() > 0.5;
+  }
+
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    _resolveBrightness();
     _updateNativeIcons(dependenciesChanged: true);
     _channel?.invokeMethod<void>('update', _creationParams);
     _scrollBehavior.update(context, widget.scrollConfiguration);
@@ -1132,6 +1151,7 @@ class _NativeIOSNavBarState extends State<_NativeIOSNavBar> {
   @override
   void didUpdateWidget(covariant _NativeIOSNavBar oldWidget) {
     super.didUpdateWidget(oldWidget);
+    _resolveBrightness();
     _updateNativeIcons();
     _channel?.invokeMethod<void>('update', _creationParams);
     if (oldWidget.currentIndex != widget.currentIndex) {
@@ -1172,26 +1192,43 @@ class _NativeIOSNavBarState extends State<_NativeIOSNavBar> {
   Widget build(BuildContext context) {
     return SizedBox(
       height: widget.height,
-      child: UiKitView(
-        viewType: 'flutter_liquid_glass_kit/native_nav_bar',
-        creationParams: _creationParams,
-        creationParamsCodec: const StandardMessageCodec(),
-        gestureBlockingPolicy: UiKitViewGestureBlockingPolicy.doNotBlockGesture,
-        onPlatformViewCreated: (id) {
-          final channel =
-              MethodChannel('flutter_liquid_glass_kit/native_nav_bar_$id');
-          channel.setMethodCallHandler((call) async {
-            if (call.method == 'tap') {
-              final index = call.arguments as int;
-              _scrollBehavior.expand();
-              HapticFeedback.selectionClick();
-              widget.onTap(index);
-            }
-          });
-          _channel = channel;
-          channel.invokeMethod<void>('update', _creationParams);
-          _sendCollapsedState();
-        },
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Positioned(
+            left: -_effectPadding,
+            right: -_effectPadding,
+            top: -_effectPadding,
+            bottom: -_effectPadding,
+            child: UiKitView(
+              viewType: 'flutter_liquid_glass_kit/native_nav_bar',
+              creationParams: _creationParams,
+              creationParamsCodec: const StandardMessageCodec(),
+              gestureBlockingPolicy:
+                  UiKitViewGestureBlockingPolicy.doNotBlockGesture,
+              gestureRecognizers: const <Factory<OneSequenceGestureRecognizer>>{
+                Factory<OneSequenceGestureRecognizer>(
+                  EagerGestureRecognizer.new,
+                ),
+              },
+              onPlatformViewCreated: (id) {
+                final channel = MethodChannel(
+                    'flutter_liquid_glass_kit/native_nav_bar_$id');
+                channel.setMethodCallHandler((call) async {
+                  if (call.method == 'tap') {
+                    final index = call.arguments as int;
+                    _scrollBehavior.expand();
+                    HapticFeedback.selectionClick();
+                    widget.onTap(index);
+                  }
+                });
+                _channel = channel;
+                channel.invokeMethod<void>('update', _creationParams);
+                _sendCollapsedState();
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

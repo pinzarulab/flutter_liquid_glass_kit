@@ -1,3 +1,10 @@
+## 2.3.3
+
+- Preserve the full native iOS navigation rim, shadow, and selection motion by allocating transparent effect space around the platform view instead of clipping at the tab bar's content edge. Keep the bar's layout size and position unchanged, and keep effects covered by Flutter overlays.
+- Align iOS 26+ `UITabBar` floating platter margins with Flutter's allocated bounds so main and split navigation pills preserve full inner padding, and match interface style brightness to bar foreground colors.
+- Restore native iOS tab-bar tapping and continuous horizontal sliding by keeping the inactive Duo host behind and hit-test transparent in horizontal layouts, eagerly claiming touches inside the bar bounds, and avoiding destructive `UITabBar.items` replacements during selection updates.
+- Restore unclipped native Duo tab-bar effects inside its full-window host. Keep the extra effect area non-interactive.
+
 ## 2.3.2
 
 - Clip native iOS navigation effects to their platform-view bounds so glass rims and shadows do not leak through Flutter drawers, bottom sheets, dialogs, or overlays. Apply the same containment to native Duo navigation.

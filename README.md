@@ -589,9 +589,12 @@ platforms return false.
 
 ### Native glass under sheets and dialogs
 
-Native iOS navigation clips its glass rim and shadow to its platform-view
-bounds, allowing Flutter drawers, bottom sheets, dialogs, and custom overlays
-to cover the bar normally. This also applies to native Duo navigation.
+Native iOS navigation reserves transparent space around its platform view for
+the glass rim, shadow, and selection motion. The larger platform-view bounds include those
+effects so Flutter drawers, bottom sheets, dialogs, and custom overlays can
+cover them normally, while native glass remains unclipped. The extra
+space does not change the bar’s layout size or position and does not intercept
+taps. Native Duo navigation keeps its effects inside the full-window host.
 
 Register a `LiquidGlassRouteObserver()` in `MaterialApp.navigatorObservers`
 (or `Navigator.observers`). Use a separate instance for each nested navigator

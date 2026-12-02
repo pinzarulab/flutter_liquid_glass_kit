@@ -312,11 +312,66 @@ private class LiquidGlassGroupView: NSObject, FlutterPlatformView {
 
 // MARK: - Native iOS Tab Bar
 
+private final class LiquidGlassNativeTabBar: UITabBar {
+  // Flutter positions the bar relative to MediaQuery safe areas; prevent UIKit
+  // from shrinking the platter a second time near the window edge.
+  override var safeAreaInsets: UIEdgeInsets { .zero }
+}
+
+// The platform view includes transparent space for UIKit's glass effects. Only
+// the inset tab bar is interactive; its shadow must not intercept nearby taps.
+private final class LiquidGlassNavigationContainer: UIView {
+  // On iOS 26+, UITabBar insets its floating Liquid Glass platter inside its
+  // bounds by 21pt on the leading, trailing, and bottom edges. Outsetting the
+  // internal UITabBar frame aligns the visible platter and inner selection lens
+  // with Flutter's allocated navigation bounds and preserves native padding.
+  private static let liquidGlassPlatterOutsets = UIEdgeInsets(
+    top: 1,
+    left: -21,
+    bottom: -20,
+    right: -21
+  )
+
+  let contentView = UIView()
+  weak var tabBar: UITabBar?
+  var effectPadding: CGFloat = 0
+
+  private var contentBounds: CGRect {
+    CGRect(
+      x: bounds.minX + effectPadding,
+      y: bounds.minY + effectPadding,
+      width: max(0, bounds.width - effectPadding * 2),
+      height: max(0, bounds.height - effectPadding * 2)
+    )
+  }
+
+  override func layoutSubviews() {
+    super.layoutSubviews()
+    guard let tabBar else { return }
+    let target = contentBounds
+    contentView.bounds = CGRect(origin: .zero, size: target.size)
+    contentView.center = CGPoint(x: target.midX, y: target.midY)
+    if #available(iOS 26.0, *) {
+      tabBar.frame = contentView.bounds.inset(by: Self.liquidGlassPlatterOutsets)
+    } else {
+      tabBar.frame = contentView.bounds
+    }
+    tabBar.layoutIfNeeded()
+  }
+
+  override func point(inside point: CGPoint, with event: UIEvent?) -> Bool {
+    contentView.bounds.contains(convert(point, to: contentView))
+  }
+}
+
 class LiquidGlassNavBarView: NSObject, FlutterPlatformView, UITabBarDelegate {
-  private let container: UIView
+  private let container: LiquidGlassNavigationContainer
   private let tabBar: UITabBar
   private let channel: FlutterMethodChannel
   private var items: [UITabBarItem] = []
+  private var itemDescriptors: NSArray = []
+  private var lastShowLabels: Bool?
+  private var lastAppearanceSignature: NSDictionary?
   private var disposed = false
   private var scrollCollapseScale: CGFloat = 0.82
   private var scrollAnimationDuration: TimeInterval = 0.28
@@ -328,8 +383,8 @@ class LiquidGlassNavBarView: NSObject, FlutterPlatformView, UITabBarDelegate {
     messenger: FlutterBinaryMessenger,
     arguments args: [String: Any]?
   ) {
-    container = UIView(frame: frame)
-    tabBar = UITabBar(frame: container.bounds)
+    container = LiquidGlassNavigationContainer(frame: frame)
+    tabBar = LiquidGlassNativeTabBar(frame: container.bounds)
     channel = FlutterMethodChannel(
       name: "flutter_liquid_glass_kit/native_nav_bar_\(viewId)",
       binaryMessenger: messenger
@@ -351,16 +406,21 @@ class LiquidGlassNavBarView: NSObject, FlutterPlatformView, UITabBarDelegate {
     appearanceArguments = args
     container.backgroundColor = .clear
     container.isOpaque = false
-    // Flutter composites overlays against this platform view's bounds. UIKit
-    // glass rims and child shadows must stay inside that allocation, otherwise
-    // they can remain above opaque drawers and sheets in the surrounding area.
-    container.clipsToBounds = true
+    // The expanded platform-view bounds include UIKit's visual effects in
+    // Flutter's overlay composition without clipping the native glass.
+    container.effectPadding = CGFloat(
+      liquidGlassNonnegativeValue(args?["effectPadding"], fallback: 0))
+    container.clipsToBounds = false
+    container.tabBar = tabBar
+    container.contentView.backgroundColor = .clear
+    container.contentView.clipsToBounds = false
+    container.addSubview(container.contentView)
 
     tabBar.delegate = self
-    tabBar.frame = container.bounds
-    tabBar.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+    tabBar.autoresizingMask = []
+    tabBar.itemPositioning = .fill
     tabBar.isTranslucent = true
-    tabBar.clipsToBounds = true
+    tabBar.clipsToBounds = false
     tabBar.backgroundImage = UIImage()
     tabBar.shadowImage = UIImage()
     tabBar.layer.borderWidth = 0
@@ -397,6 +457,12 @@ class LiquidGlassNavBarView: NSObject, FlutterPlatformView, UITabBarDelegate {
       case "update":
         if let args = call.arguments as? [String: Any] {
           self.appearanceArguments = args
+          let nextPadding = CGFloat(
+            liquidGlassNonnegativeValue(args["effectPadding"], fallback: 0))
+          if abs(self.container.effectPadding - nextPadding) > .ulpOfOne {
+            self.container.effectPadding = nextPadding
+            self.container.setNeedsLayout()
+          }
           self.applyAppearance(args: args)
           self.applyItems(args: args)
         }
@@ -424,50 +490,74 @@ class LiquidGlassNavBarView: NSObject, FlutterPlatformView, UITabBarDelegate {
       }
     }
 
-    container.addSubview(tabBar)
+    container.contentView.addSubview(tabBar)
+    container.setNeedsLayout()
+    container.layoutIfNeeded()
   }
 
   private func applyAppearance(args: [String: Any]?) {
-    let tintColor = liquidGlassColor(from: args?["tintColorHex"] as? String ?? "#FF000000")
+    let dark = args?["dark"] as? Bool ?? true
+    let tintHex = args?["tintColorHex"] as? String ?? "#FF000000"
     let requestedTintOpacity = CGFloat(
       liquidGlassUnitValue(args?["tintOpacity"], fallback: 0.26)
     )
     let highContrast = UIAccessibility.isDarkerSystemColorsEnabled
     let reduceTransparency = UIAccessibility.isReduceTransparencyEnabled
+    let activeHex = args?["activeColorHex"] as? String ?? "#FFFFFFFF"
+    let inactiveHex = args?["inactiveColorHex"] as? String ?? "#99FFFFFF"
+
+    let signature: NSDictionary = [
+      "dark": dark,
+      "tintColorHex": tintHex,
+      "tintOpacity": Double(requestedTintOpacity),
+      "highContrast": highContrast,
+      "reduceTransparency": reduceTransparency,
+      "activeColorHex": activeHex,
+      "inactiveColorHex": inactiveHex,
+    ]
+    guard lastAppearanceSignature != signature else { return }
+    lastAppearanceSignature = signature
+
+    container.overrideUserInterfaceStyle = dark ? .dark : .light
+    let tintColor = liquidGlassColor(from: tintHex)
     let tintOpacity = min(
       1,
       reduceTransparency
         ? max(requestedTintOpacity, 0.82)
         : requestedTintOpacity + (highContrast ? 0.20 : 0)
     )
-    let activeColor = liquidGlassColor(from: args?["activeColorHex"] as? String ?? "#FFFFFFFF")
-    let inactiveColor = liquidGlassColor(from: args?["inactiveColorHex"] as? String ?? "#99FFFFFF")
+    let activeColor = liquidGlassColor(from: activeHex)
+    let inactiveColor = liquidGlassColor(from: inactiveHex)
 
     let appearance = UITabBarAppearance()
     appearance.configureWithTransparentBackground()
     appearance.backgroundEffect = reduceTransparency
       ? nil
-      : UIBlurEffect(style: .systemUltraThinMaterialDark)
+      : UIBlurEffect(style: dark ? .systemUltraThinMaterialDark : .systemUltraThinMaterialLight)
     appearance.backgroundColor = tintColor.withAlphaComponent(tintOpacity)
     appearance.shadowColor = highContrast
       ? UIColor.white.withAlphaComponent(0.45)
       : .clear
 
-    let itemAppearance = UITabBarItemAppearance()
-    itemAppearance.normal.iconColor = inactiveColor
-    itemAppearance.normal.titleTextAttributes = [
-      .foregroundColor: inactiveColor,
-      .font: UIFont.systemFont(ofSize: 11, weight: .medium)
-    ]
-    itemAppearance.selected.iconColor = activeColor
-    itemAppearance.selected.titleTextAttributes = [
-      .foregroundColor: activeColor,
-      .font: UIFont.systemFont(ofSize: 11, weight: .semibold)
-    ]
+    func configureItemAppearance(_ style: UITabBarItemAppearance.Style) -> UITabBarItemAppearance {
+      let itemAppearance = UITabBarItemAppearance(style: style)
+      itemAppearance.normal.iconColor = inactiveColor
+      itemAppearance.normal.titleTextAttributes = [
+        .foregroundColor: inactiveColor,
+        .font: UIFont.systemFont(ofSize: 10, weight: .medium)
+      ]
+      itemAppearance.selected.iconColor = activeColor
+      itemAppearance.selected.titleTextAttributes = [
+        .foregroundColor: activeColor,
+        .font: UIFont.systemFont(ofSize: 10, weight: .semibold)
+      ]
+      return itemAppearance
+    }
 
-    appearance.stackedLayoutAppearance = itemAppearance
-    appearance.inlineLayoutAppearance = itemAppearance
-    appearance.compactInlineLayoutAppearance = itemAppearance
+    appearance.stackedItemPositioning = .fill
+    appearance.stackedLayoutAppearance = configureItemAppearance(.stacked)
+    appearance.inlineLayoutAppearance = configureItemAppearance(.inline)
+    appearance.compactInlineLayoutAppearance = configureItemAppearance(.compactInline)
 
     tabBar.standardAppearance = appearance
     if #available(iOS 15.0, *) {
@@ -479,6 +569,7 @@ class LiquidGlassNavBarView: NSObject, FlutterPlatformView, UITabBarDelegate {
   }
 
   @objc private func accessibilityAppearanceDidChange() {
+    lastAppearanceSignature = nil
     applyAppearance(args: appearanceArguments)
   }
 
@@ -487,32 +578,56 @@ class LiquidGlassNavBarView: NSObject, FlutterPlatformView, UITabBarDelegate {
     let rawItems = args?["items"] as? [[String: Any]] ?? []
     let selectedIndex = args?["currentIndex"] as? Int ?? 0
 
-    items = rawItems.enumerated().map { index, raw in
-      let label = showLabels ? (raw["label"] as? String ?? "") : nil
-      let item = UITabBarItem(
-        title: label,
-        image: liquidGlassNavigationImage(raw),
-        selectedImage: liquidGlassNavigationImage(raw, selected: true)
-      )
-      item.tag = index
-      if let badge = raw["badge"] as? Int, badge > 0 {
-        item.badgeValue = "\(badge)"
-        item.badgeColor = .systemRed
+    if lastShowLabels != showLabels || !itemDescriptors.isEqual(to: rawItems) {
+      lastShowLabels = showLabels
+      itemDescriptors = NSArray(array: rawItems)
+
+      if items.count == rawItems.count {
+        for (index, raw) in rawItems.enumerated() {
+          let item = items[index]
+          item.title = showLabels ? (raw["label"] as? String ?? "") : nil
+          item.image = liquidGlassNavigationImage(raw)
+          item.selectedImage = liquidGlassNavigationImage(raw, selected: true)
+          if let badge = raw["badge"] as? Int, badge > 0 {
+            item.badgeValue = "\(badge)"
+            item.badgeColor = .systemRed
+          } else {
+            item.badgeValue = nil
+          }
+        }
+      } else {
+        items = rawItems.enumerated().map { index, raw in
+          let label = showLabels ? (raw["label"] as? String ?? "") : nil
+          let item = UITabBarItem(
+            title: label,
+            image: liquidGlassNavigationImage(raw),
+            selectedImage: liquidGlassNavigationImage(raw, selected: true)
+          )
+          item.tag = index
+          if let badge = raw["badge"] as? Int, badge > 0 {
+            item.badgeValue = "\(badge)"
+            item.badgeColor = .systemRed
+          }
+          return item
+        }
+        tabBar.items = items
       }
-      return item
     }
 
-    tabBar.items = items
     setCurrentIndex(selectedIndex, animated: false)
   }
 
   private func setCurrentIndex(_ index: Int, animated: Bool) {
     if index < 0 {
-      tabBar.selectedItem = nil
+      if tabBar.selectedItem != nil {
+        tabBar.selectedItem = nil
+      }
       return
     }
     guard items.indices.contains(index) else { return }
-    tabBar.selectedItem = items[index]
+    let target = items[index]
+    guard tabBar.selectedItem !== target else { return }
+    tabBar.selectedItem = target
     if animated {
       animateSelectedItem(index: index)
     }
@@ -526,7 +641,7 @@ class LiquidGlassNavBarView: NSObject, FlutterPlatformView, UITabBarDelegate {
       scrollAnimationDuration > 0,
       !UIAccessibility.isReduceMotionEnabled
     else {
-      tabBar.transform = transform
+      container.contentView.transform = transform
       return
     }
 
@@ -537,7 +652,7 @@ class LiquidGlassNavBarView: NSObject, FlutterPlatformView, UITabBarDelegate {
       initialSpringVelocity: 0.2,
       options: [.allowUserInteraction, .beginFromCurrentState],
       animations: {
-        self.tabBar.transform = transform
+        self.container.contentView.transform = transform
       }
     )
   }
