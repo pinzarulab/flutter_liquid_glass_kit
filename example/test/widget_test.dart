@@ -5,7 +5,7 @@
 // gestures. You can also use WidgetTester to find child widgets in the widget
 // tree, read text, and verify that the values of widget properties are correct.
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_liquid_glass_kit/flutter_liquid_glass_kit.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -38,7 +38,10 @@ void main() {
       await tester.tap(find.text('Floating'));
       await tester.pumpAndSettle();
 
-      await tester.tap(find.byTooltip('Saved'));
+      // The SDK's byTooltip finder targets the legacy Flutter Tooltip type.
+      await tester.tap(find.byWidgetPredicate(
+        (widget) => widget is Tooltip && widget.message == 'Saved',
+      ));
       await tester.pumpAndSettle();
       expect(find.text('Saved Surfaces'), findsOneWidget);
 

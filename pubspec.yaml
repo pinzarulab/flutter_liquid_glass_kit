@@ -1,6 +1,6 @@
 name: flutter_liquid_glass_kit
 description: Platform-adaptive Liquid Glass UI kit with native SwiftUI rendering on Apple platforms and optimized Flutter fallbacks on Android, Windows, and web.
-version: 2.4.0
+version: 3.0.0
 homepage: https://github.com/pinzarulab/flutter_liquid_glass_kit
 repository: https://github.com/pinzarulab/flutter_liquid_glass_kit
 issue_tracker: https://github.com/pinzarulab/flutter_liquid_glass_kit/issues
@@ -12,8 +12,8 @@ topics:
   - ui
 
 environment:
-  sdk: ">=3.0.0 <4.0.0"
-  flutter: ">=3.19.0"
+  sdk: ">=3.13.0 <4.0.0"
+  flutter: ">=3.47.0"
 
 flutter:
   plugin:
@@ -31,6 +31,7 @@ flutter:
 dependencies:
   flutter:
     sdk: flutter
+  material_ui: ^1.12.0
 
 dev_dependencies:
   flutter_test:

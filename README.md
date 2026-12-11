@@ -24,8 +24,14 @@ flutter pub add flutter_liquid_glass_kit
 ```
 
 ```dart
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_liquid_glass_kit/flutter_liquid_glass_kit.dart';
 ```
+
+Use `package:material_ui/material_ui.dart` for Material widgets, themes,
+`ButtonStyle`, and `InputDecoration`. This package uses those standalone types;
+the legacy types from `package:flutter/material.dart` are distinct and cannot
+be passed to its Material-specific parameters.
 
 ## Components
 
@@ -638,12 +644,12 @@ platforms return false.
 
 ## Requirements
 
-- Flutter 3.19 or newer
-- Dart 3.0 or newer
+- Flutter 3.47 or newer
+- Dart 3.13 or newer
 - iOS 16+; iOS 26+ uses native Liquid Glass
 - macOS 12+; macOS 26+ uses native Liquid Glass
 - Android API 21+
-- Windows desktop targets supported by Flutter 3.19+
+- Windows desktop targets supported by Flutter 3.47+
 
 ### Native glass under sheets and dialogs
 

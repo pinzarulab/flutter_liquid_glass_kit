@@ -1,3 +1,7 @@
+## 3.0.0
+
+- **Breaking:** Migrate Material widgets and public style types to `package:material_ui/material_ui.dart`, including dropdown `itemStyle` and text-field `InputDecoration`. This fixes type conflicts in apps using the standalone Material library and keeps themes and localizations consistent. Requires Flutter 3.47+ and Dart 3.13+; consumers must use `material_ui` types for Material-specific parameters.
+
 ## 2.4.0
 
 - Add `LiquidGlassDropdown<T>` and `LiquidGlassDropdownItem<T>` with a fully customizable trigger, native Apple glass menus, and the package's Flutter fallback elsewhere. Support controlled selection, disabled entries, icons, keyboard navigation, dismissal, constrained scrolling, and configurable menu styling and placement.

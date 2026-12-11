@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_liquid_glass_kit/flutter_liquid_glass_kit.dart';
 
 import '../widgets/demo_page_scaffold.dart';

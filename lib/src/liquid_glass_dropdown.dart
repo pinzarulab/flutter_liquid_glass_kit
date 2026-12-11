@@ -1,6 +1,6 @@
 import 'dart:math' as math;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'fallback_glass.dart';
 import 'liquid_glass_settings.dart';
@@ -73,8 +73,8 @@ class LiquidGlassDropdown<T> extends StatefulWidget {
     this.buttonFocusNode,
     this.onOpened,
     this.onClosed,
-  })  : assert(menuWidth > 0 && menuWidth < double.infinity),
-        assert(menuMaxHeight > 0 && menuMaxHeight < double.infinity);
+  }) : assert(menuWidth > 0 && menuWidth < double.infinity),
+       assert(menuMaxHeight > 0 && menuMaxHeight < double.infinity);
 
   final List<LiquidGlassDropdownItem<T>> items;
   final ValueChanged<T> onSelected;
@@ -157,10 +157,12 @@ class _LiquidGlassDropdownState<T> extends State<LiquidGlassDropdown<T>> {
   void _opened() {
     final route = ModalRoute.of(context);
     if (route != null) {
-      _historyEntry = LocalHistoryEntry(onRemove: () {
-        _historyEntry = null;
-        if (mounted && !_disposing && _controller.isOpen) _controller.close();
-      });
+      _historyEntry = LocalHistoryEntry(
+        onRemove: () {
+          _historyEntry = null;
+          if (mounted && !_disposing && _controller.isOpen) _controller.close();
+        },
+      );
       route.addLocalHistoryEntry(_historyEntry!);
     }
     setState(() {});
@@ -244,11 +246,13 @@ class _LiquidGlassDropdownState<T> extends State<LiquidGlassDropdown<T>> {
                         Semantics(
                           selected: item.value == widget.value,
                           child: MenuItemButton(
-                            autofocus: index ==
+                            autofocus:
+                                index ==
                                 (selected < 0 ? firstEnabled : selected),
                             style: widget.itemStyle,
                             leadingIcon: item.leading,
-                            trailingIcon: item.trailing ??
+                            trailingIcon:
+                                item.trailing ??
                                 (item.value == widget.value
                                     ? const Icon(Icons.check, size: 18)
                                     : null),
@@ -286,13 +290,13 @@ class _LiquidGlassDropdownState<T> extends State<LiquidGlassDropdown<T>> {
       alignmentOffset: widget.offset,
       style: MenuStyle(
         alignment: widget.alignment,
-        backgroundColor: const MaterialStatePropertyAll(Colors.transparent),
-        surfaceTintColor: const MaterialStatePropertyAll(Colors.transparent),
-        shadowColor: const MaterialStatePropertyAll(Colors.transparent),
-        elevation: const MaterialStatePropertyAll(0),
-        padding: const MaterialStatePropertyAll(EdgeInsets.zero),
-        side: const MaterialStatePropertyAll(BorderSide.none),
-        shape: MaterialStatePropertyAll(
+        backgroundColor: const WidgetStatePropertyAll(Colors.transparent),
+        surfaceTintColor: const WidgetStatePropertyAll(Colors.transparent),
+        shadowColor: const WidgetStatePropertyAll(Colors.transparent),
+        elevation: const WidgetStatePropertyAll(0),
+        padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+        side: const WidgetStatePropertyAll(BorderSide.none),
+        shape: WidgetStatePropertyAll(
           RoundedRectangleBorder(borderRadius: widget.borderRadius),
         ),
         visualDensity: VisualDensity.standard,

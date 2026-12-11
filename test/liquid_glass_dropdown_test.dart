@@ -1,5 +1,5 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_liquid_glass_kit/flutter_liquid_glass_kit.dart';
 import 'package:flutter_liquid_glass_kit/src/fallback_glass.dart';
@@ -28,6 +28,7 @@ Widget _app({
   List<LiquidGlassDropdownItem<String>> items = _items,
   bool enabled = true,
   LiquidGlassSettings? settings,
+  ButtonStyle? itemStyle,
   AlignmentGeometry position = Alignment.center,
   TextDirection direction = TextDirection.ltr,
   double menuMaxHeight = 320,
@@ -47,6 +48,7 @@ Widget _app({
             child: LiquidGlassDropdown<String>(
               items: items,
               enabled: enabled,
+              itemStyle: itemStyle,
               value: 'first',
               menuMaxHeight: menuMaxHeight,
               buttonFocusNode: focusNode,
@@ -56,10 +58,10 @@ Widget _app({
               buttonBuilder: focusNode == null
                   ? _button
                   : (context, onPressed, isOpen) => ElevatedButton(
-                        focusNode: focusNode,
-                        onPressed: onPressed,
-                        child: const Text('Open menu'),
-                      ),
+                      focusNode: focusNode,
+                      onPressed: onPressed,
+                      child: const Text('Open menu'),
+                    ),
             ),
           ),
         ),
@@ -74,17 +76,43 @@ Future<void> _open(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets('accepts and renders a material_ui ButtonStyle', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        itemStyle: TextButton.styleFrom(
+          foregroundColor: Colors.orange,
+          textStyle: const TextStyle(fontSize: 21),
+        ),
+      ),
+    );
+    await _open(tester);
+
+    final text = tester.widget<RichText>(
+      find
+          .descendant(
+            of: find.byType(MenuItemButton).first,
+            matching: find.byType(RichText),
+          )
+          .first,
+    );
+    expect(text.text.style?.color, Colors.orange);
+    expect(text.text.style?.fontSize, 21);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('keeps the custom trigger plain and reports typed selection', (
     tester,
   ) async {
     String? selected;
     var opens = 0;
     var closes = 0;
-    await tester.pumpWidget(_app(
-      onSelected: (value) => selected = value,
-      onOpened: () => opens++,
-      onClosed: () => closes++,
-    ));
+    await tester.pumpWidget(
+      _app(
+        onSelected: (value) => selected = value,
+        onOpened: () => opens++,
+        onClosed: () => closes++,
+      ),
+    );
 
     expect(find.byType(ElevatedButton), findsOneWidget);
     expect(find.byType(PlatformGlass), findsNothing);
@@ -140,10 +168,9 @@ void main() {
     final focusNode = FocusNode();
     addTearDown(focusNode.dispose);
     String? selected;
-    await tester.pumpWidget(_app(
-      focusNode: focusNode,
-      onSelected: (value) => selected = value,
-    ));
+    await tester.pumpWidget(
+      _app(focusNode: focusNode, onSelected: (value) => selected = value),
+    );
     focusNode.requestFocus();
     await tester.pump();
     await tester.sendKeyEvent(LogicalKeyboardKey.enter);
@@ -158,23 +185,24 @@ void main() {
   });
 
   testWidgets(
-      'disabled, empty, and entirely disabled menus disable the trigger', (
-    tester,
-  ) async {
-    for (final app in [
-      _app(enabled: false),
-      _app(items: []),
-      _app(items: [_items[1]]),
-    ]) {
-      await tester.pumpWidget(app);
-      expect(
+    'disabled, empty, and entirely disabled menus disable the trigger',
+    (tester) async {
+      for (final app in [
+        _app(enabled: false),
+        _app(items: []),
+        _app(items: [_items[1]]),
+      ]) {
+        await tester.pumpWidget(app);
+        expect(
           tester.widget<ElevatedButton>(find.byType(ElevatedButton)).onPressed,
-          isNull);
-      await tester.tap(find.text('Open menu'));
-      await tester.pumpAndSettle();
-      expect(find.byType(PlatformGlass), findsNothing);
-    }
-  });
+          isNull,
+        );
+        await tester.tap(find.text('Open menu'));
+        await tester.pumpAndSettle();
+        expect(find.byType(PlatformGlass), findsNothing);
+      }
+    },
+  );
 
   testWidgets('disabling or unmounting an open dropdown cleans up its menu', (
     tester,
@@ -194,37 +222,43 @@ void main() {
   });
 
   testWidgets(
-      'inherits settings and keeps overlapping fallback blur independent', (
-    tester,
-  ) async {
-    const settings =
-        LiquidGlassSettings(tintColor: Colors.purple, blurSigma: 6);
-    await tester.pumpWidget(_app(settings: settings));
-    await _open(tester);
-    final glass = tester.widget<FallbackGlass>(find.byType(FallbackGlass));
-    expect(glass.settings, settings);
-    expect(glass.useSharedBackdrop, isFalse);
-    expect(
+    'inherits settings and keeps overlapping fallback blur independent',
+    (tester) async {
+      const settings = LiquidGlassSettings(
+        tintColor: Colors.purple,
+        blurSigma: 6,
+      );
+      await tester.pumpWidget(_app(settings: settings));
+      await _open(tester);
+      final glass = tester.widget<FallbackGlass>(find.byType(FallbackGlass));
+      expect(glass.settings, settings);
+      expect(glass.useSharedBackdrop, isFalse);
+      expect(
         tester
             .widget<BackdropFilter>(find.byType(BackdropFilter))
             .backdropGroupKey,
-        isNull);
-  });
+        isNull,
+      );
+    },
+  );
 
   testWidgets('long menus scroll to entries within a fixed glass surface', (
     tester,
   ) async {
     String? selected;
-    await tester.pumpWidget(_app(
-      menuMaxHeight: 160,
-      items: List.generate(
+    await tester.pumpWidget(
+      _app(
+        menuMaxHeight: 160,
+        items: List.generate(
           30,
           (index) => LiquidGlassDropdownItem(
-                value: '$index',
-                child: Text('Option $index'),
-              )),
-      onSelected: (value) => selected = value,
-    ));
+            value: '$index',
+            child: Text('Option $index'),
+          ),
+        ),
+        onSelected: (value) => selected = value,
+      ),
+    );
     await _open(tester);
     final before = tester.getRect(find.byType(PlatformGlass));
     expect(before.height, lessThanOrEqualTo(160));
@@ -243,10 +277,9 @@ void main() {
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
     addTearDown(tester.view.resetDevicePixelRatio);
-    await tester.pumpWidget(_app(
-      position: Alignment.bottomRight,
-      menuMaxHeight: 120,
-    ));
+    await tester.pumpWidget(
+      _app(position: Alignment.bottomRight, menuMaxHeight: 120),
+    );
     await _open(tester);
     final menu = tester.getRect(find.byType(PlatformGlass));
     final button = tester.getRect(find.byType(ElevatedButton));
@@ -278,8 +311,9 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('anchors the menu to the directional start in RTL',
-      (tester) async {
+  testWidgets('anchors the menu to the directional start in RTL', (
+    tester,
+  ) async {
     await tester.pumpWidget(_app(direction: TextDirection.rtl));
     await _open(tester);
     final menu = tester.getRect(find.byType(PlatformGlass));
@@ -288,36 +322,41 @@ void main() {
     expect(menu.top, closeTo(button.bottom + 8, 1));
   });
 
-  testWidgets('uses its own native host above the page host on Apple platforms',
-      (
-    tester,
-  ) async {
-    await tester.pumpWidget(_app());
-    await _open(tester);
-    final nativeType =
-        defaultTargetPlatform == TargetPlatform.iOS ? UiKitView : AppKitView;
-    expect(find.byType(nativeType), findsNWidgets(2));
-    expect(find.byType(LiquidGlassGroupedSurface), findsOneWidget);
-    expect(find.byType(FallbackGlass), findsNothing);
-    await tester.tap(find.text('Last option'));
-    await tester.pumpAndSettle();
-    expect(find.byType(nativeType), findsOneWidget);
-    expect(tester.takeException(), isNull);
-  },
-      variant: const TargetPlatformVariant(
-          {TargetPlatform.iOS, TargetPlatform.macOS}));
+  testWidgets(
+    'uses its own native host above the page host on Apple platforms',
+    (tester) async {
+      await tester.pumpWidget(_app());
+      await _open(tester);
+      final nativeType = defaultTargetPlatform == TargetPlatform.iOS
+          ? UiKitView
+          : AppKitView;
+      expect(find.byType(nativeType), findsNWidgets(2));
+      expect(find.byType(LiquidGlassGroupedSurface), findsOneWidget);
+      expect(find.byType(FallbackGlass), findsNothing);
+      await tester.tap(find.text('Last option'));
+      await tester.pumpAndSettle();
+      expect(find.byType(nativeType), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.iOS,
+      TargetPlatform.macOS,
+    }),
+  );
 
-  testWidgets('uses package fallback glass on non-Apple platforms',
-      (tester) async {
-    await tester.pumpWidget(_app());
-    await _open(tester);
-    expect(find.byType(FallbackGlass), findsOneWidget);
-    expect(find.byType(UiKitView), findsNothing);
-    expect(find.byType(AppKitView), findsNothing);
-  },
-      variant: const TargetPlatformVariant({
-        TargetPlatform.android,
-        TargetPlatform.windows,
-        TargetPlatform.linux,
-      }));
+  testWidgets(
+    'uses package fallback glass on non-Apple platforms',
+    (tester) async {
+      await tester.pumpWidget(_app());
+      await _open(tester);
+      expect(find.byType(FallbackGlass), findsOneWidget);
+      expect(find.byType(UiKitView), findsNothing);
+      expect(find.byType(AppKitView), findsNothing);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.android,
+      TargetPlatform.windows,
+      TargetPlatform.linux,
+    }),
+  );
 }
