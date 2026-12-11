@@ -56,6 +56,65 @@ A null `onPressed` disables the button. `isLoading: true` also disables taps and
 replaces the child with a progress indicator. Use `pressScaleFactor` and
 `animationDuration` to customize press feedback.
 
+### Dropdown menu
+
+`LiquidGlassDropdown<T>` gives you a fully custom trigger and a glass menu.
+The trigger can be a regular Flutter button, an icon, `LiquidGlassButton`, or
+any custom interactive widget. Only the menu receives glass styling: native
+SwiftUI glass on iOS and macOS, native system material on older Apple OS
+versions, and the package's Flutter fallback on other platforms.
+
+```dart
+// Inside a State object, with: String sortOrder = 'recent';
+LiquidGlassDropdown<String>(
+  value: sortOrder,
+  onSelected: (value) => setState(() => sortOrder = value),
+  buttonBuilder: (context, onPressed, isOpen) => OutlinedButton.icon(
+    onPressed: onPressed,
+    icon: Icon(isOpen ? Icons.expand_less : Icons.expand_more),
+    label: Text('Sort: $sortOrder'),
+  ),
+  items: const [
+    LiquidGlassDropdownItem(
+      value: 'recent',
+      leading: Icon(Icons.schedule),
+      child: Text('Most recent'),
+    ),
+    LiquidGlassDropdownItem(
+      value: 'name',
+      leading: Icon(Icons.sort_by_alpha),
+      child: Text('Name'),
+    ),
+    LiquidGlassDropdownItem(
+      value: 'archived',
+      enabled: false,
+      child: Text('Archived'),
+    ),
+  ],
+)
+```
+
+Connect the builder's `onPressed` to your trigger. It becomes null when
+`enabled: false`, the list is empty, or all items are disabled. `isOpen` lets
+you customize the trigger's open state. For keyboard focus restoration, pass
+the same caller-owned `FocusNode` to `buttonFocusNode` and your trigger button.
+
+Use `settings`, `androidColor`, `borderRadius`, and `menuPadding` to customize
+the menu surface, and `itemStyle` for entry text, spacing, hover, and focus
+styles. Items accept arbitrary `child`, `leading`, and `trailing` widgets;
+the selected value displays a checkmark unless a trailing widget is supplied.
+Selection is controlled through `value` and `onSelected`; omit `value` for
+an action menu without a selected entry.
+
+`menuWidth` defaults to 240 and `menuMaxHeight` to 320 logical pixels. Long
+menus scroll inside the glass surface. Placement adjusts to screen edges,
+safe-area insets, and the keyboard. Customize the anchor with `alignment`
+(directional bottom-start by default) and `offset` (eight pixels below).
+Outside taps dismiss the menu and are consumed; Escape, route back, and
+pressing the trigger again also dismiss it. `onOpened` and `onClosed` report
+menu visibility changes. The floating menu has its own glass host and
+independent fallback blur so it can overlap other glass surfaces.
+
 ### Text field
 
 ```dart

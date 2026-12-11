@@ -1,3 +1,7 @@
+## 2.4.0
+
+- Add `LiquidGlassDropdown<T>` and `LiquidGlassDropdownItem<T>` with a fully customizable trigger, native Apple glass menus, and the package's Flutter fallback elsewhere. Support controlled selection, disabled entries, icons, keyboard navigation, dismissal, constrained scrolling, and configurable menu styling and placement.
+
 ## 2.3.4
 
 - Keep UIKit selection animations on iOS when `fade` is configured. On Flutter bars, shrink the highlight as it fades out on tap, and keep it opaque with a slight lift while sliding.

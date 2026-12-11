@@ -108,6 +108,10 @@ class ShowcasePage extends StatelessWidget {
           ],
         ),
         const SizedBox(height: 36),
+        const SectionLabel('Glass Dropdown'),
+        const SizedBox(height: 12),
+        const _DropdownDemo(),
+        const SizedBox(height: 36),
         const SectionLabel('Tinted Glass Card'),
         const SizedBox(height: 12),
         LiquidGlassCard(
@@ -135,6 +139,67 @@ class ShowcasePage extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _DropdownDemo extends StatefulWidget {
+  const _DropdownDemo();
+
+  @override
+  State<_DropdownDemo> createState() => _DropdownDemoState();
+}
+
+class _DropdownDemoState extends State<_DropdownDemo> {
+  String _sort = 'Recent';
+  final _buttonFocusNode = FocusNode();
+
+  @override
+  void dispose() {
+    _buttonFocusNode.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Align(
+      alignment: AlignmentDirectional.centerStart,
+      child: LiquidGlassDropdown<String>(
+        value: _sort,
+        settings: LiquidGlassSettings( iosGlassStyle: .clear, tintColor: Colors.grey, tintOpacity: 1 ),
+        buttonFocusNode: _buttonFocusNode,
+        onSelected: (value) => setState(() => _sort = value),
+        items: const [
+          LiquidGlassDropdownItem(
+            value: 'Recent',
+            leading: Icon(Icons.schedule),
+            child: Text('Most recent'),
+          ),
+          LiquidGlassDropdownItem(
+            value: 'Name',
+            leading: Icon(Icons.sort_by_alpha),
+            child: Text('Name'),
+          ),
+          LiquidGlassDropdownItem(
+            value: 'Favorites',
+            leading: Icon(Icons.star_outline),
+            child: Text('Favorites first'),
+          ),
+          LiquidGlassDropdownItem(
+            value: 'Archived',
+            enabled: false,
+            leading: Icon(Icons.archive_outlined),
+            child: Text('Archived (unavailable)'),
+          ),
+        ],
+        // The trigger is a regular Flutter button; only the menu is glass.
+        buttonBuilder: (context, onPressed, isOpen) => FilledButton.icon(
+          focusNode: _buttonFocusNode,
+          onPressed: onPressed,
+          icon: Icon(isOpen ? Icons.expand_less : Icons.expand_more),
+          label: Text('Sort: $_sort'),
+        ),
+      ),
     );
   }
 }
