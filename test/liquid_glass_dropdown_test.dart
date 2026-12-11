@@ -323,6 +323,55 @@ void main() {
   });
 
   testWidgets(
+    'native shadow space preserves surface geometry and outside dismissal',
+    (tester) async {
+      await tester.pumpWidget(_app());
+      await _open(tester);
+      final nativeType = defaultTargetPlatform == TargetPlatform.iOS
+          ? UiKitView
+          : AppKitView;
+      final menu = tester.getRect(find.byType(PlatformGlass));
+      final nativeHost = tester.getRect(find.byType(nativeType).last);
+      final trigger = tester.getRect(find.byType(ElevatedButton));
+
+      expect(menu.width, 240);
+      expect(menu.top, trigger.bottom + 8);
+      expect(menu.left, trigger.left);
+      expect(nativeHost, menu.inflate(32));
+
+      // Verify the geometry sent to SwiftUI is inset inside the larger view,
+      // while still mapping to the exact Flutter menu surface on screen.
+      final surfaceFinder = find.byType(LiquidGlassGroupedSurface);
+      final surface = tester.state<LiquidGlassGroupedSurfaceState>(
+        surfaceFinder,
+      );
+      final controller = tester
+          .widget<LiquidGlassGroupedSurface>(surfaceFinder)
+          .controller;
+      final host =
+          controller.hostKey.currentContext!.findRenderObject() as RenderBox;
+      final description = surface.describeForHost(
+        host,
+        Offset.zero & host.size,
+      )!;
+      expect(description['x'], 32);
+      expect(description['y'], 32);
+      expect(description['width'], menu.width);
+      expect(description['height'], menu.height);
+
+      // Shadow space paints outside the menu, but must not become interactive.
+      await tester.tapAt(menu.topLeft - const Offset(10, 10));
+      await tester.pumpAndSettle();
+      expect(find.text('First option'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+    variant: const TargetPlatformVariant({
+      TargetPlatform.iOS,
+      TargetPlatform.macOS,
+    }),
+  );
+
+  testWidgets(
     'uses its own native host above the page host on Apple platforms',
     (tester) async {
       await tester.pumpWidget(_app());

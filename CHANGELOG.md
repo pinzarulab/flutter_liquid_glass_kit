@@ -1,3 +1,7 @@
+## 3.0.1
+
+- Fix clipped native dropdown shadows on iOS and macOS by expanding the glass host around the menu while preserving the menu's layout and hit area. Add `LiquidGlassBackdropGroup.nativeEffectPadding` for floating native groups that need room for glass effects.
+
 ## 3.0.0
 
 - **Breaking:** Migrate Material widgets and public style types to `package:material_ui/material_ui.dart`, including dropdown `itemStyle` and text-field `InputDecoration`. This fixes type conflicts in apps using the standalone Material library and keeps themes and localizations consistent. Requires Flutter 3.47+ and Dart 3.13+; consumers must use `material_ui` types for Material-specific parameters.

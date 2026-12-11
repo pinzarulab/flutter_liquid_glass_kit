@@ -225,6 +225,9 @@ class _LiquidGlassDropdownState<T> extends State<LiquidGlassDropdown<T>> {
         // A separate native host keeps the floating menu above page-level
         // hosts. Independent fallback filters avoid overlapping shared blur.
         child: LiquidGlassBackdropGroup(
+          // The menu's surface fills its layout bounds. Give the clipped
+          // native platform view room to paint the outer rim and shadow.
+          nativeEffectPadding: const EdgeInsets.all(32),
           disableBlurWhileScrolling: false,
           disableShadowsWhileScrolling: false,
           child: PlatformGlass(

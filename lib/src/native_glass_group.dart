@@ -124,9 +124,14 @@ class LiquidGlassNativeBackdropHost extends StatefulWidget {
   const LiquidGlassNativeBackdropHost({
     super.key,
     required this.child,
+    this.effectPadding = EdgeInsets.zero,
   });
 
   final Widget child;
+
+  /// Paint space around the content for native glass rims and shadows.
+  /// This expands only the platform view, leaving the content's layout intact.
+  final EdgeInsets effectPadding;
 
   @override
   State<LiquidGlassNativeBackdropHost> createState() =>
@@ -173,11 +178,19 @@ class _LiquidGlassNativeBackdropHostState
             onPlatformViewCreated: _controller.attachPlatformView,
           );
     return Stack(
-      key: _controller.hostKey,
       fit: StackFit.passthrough,
+      clipBehavior: Clip.none,
       children: [
-        Positioned.fill(
+        Positioned(
+          left: -widget.effectPadding.left,
+          top: -widget.effectPadding.top,
+          right: -widget.effectPadding.right,
+          bottom: -widget.effectPadding.bottom,
           child: IgnorePointer(
+            // Use the expanded native bounds as the coordinate system when
+            // describing surfaces. Their frames are automatically inset by
+            // effectPadding, including when the host is transformed.
+            key: _controller.hostKey,
             child: visible ? nativeView : null,
           ),
         ),

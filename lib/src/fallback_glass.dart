@@ -172,6 +172,7 @@ class LiquidGlassBackdropGroup extends StatefulWidget {
     this.disableBlurWhileScrolling = true,
     this.disableShadowsWhileScrolling = true,
     this.effectRestoreDelay = const Duration(milliseconds: 80),
+    this.nativeEffectPadding = EdgeInsets.zero,
   });
 
   /// Subtree containing the glass surfaces and, commonly, its scrollable.
@@ -208,6 +209,15 @@ class LiquidGlassBackdropGroup extends StatefulWidget {
   /// A short delay prevents expensive effects from being recreated between
   /// closely spaced drag and ballistic-scroll notifications.
   final Duration effectRestoreDelay;
+
+  /// Extra paint space for native Apple glass rims and shadows around this
+  /// group's bounds. Content size, layout, and hit testing are unchanged.
+  ///
+  /// Use this for floating groups whose surfaces reach the host's edges.
+  /// The platform view still clips at its expanded bounds so native effects
+  /// remain contained when Flutter composites overlays above the group.
+  /// Has no effect on the Flutter fallback renderer.
+  final EdgeInsets nativeEffectPadding;
 
   @override
   State<LiquidGlassBackdropGroup> createState() =>
@@ -278,11 +288,15 @@ class _LiquidGlassBackdropGroupState extends State<LiquidGlassBackdropGroup> {
         child: scopedChild,
       ),
     );
-    final usesNativeAppleHost = !kIsWeb &&
+    final usesNativeAppleHost =
+        !kIsWeb &&
         (defaultTargetPlatform == TargetPlatform.iOS ||
             defaultTargetPlatform == TargetPlatform.macOS);
     final platformChild = usesNativeAppleHost
-        ? LiquidGlassNativeBackdropHost(child: groupedChild)
+        ? LiquidGlassNativeBackdropHost(
+            effectPadding: widget.nativeEffectPadding,
+            child: groupedChild,
+          )
         : groupedChild;
     return NotificationListener<ScrollNotification>(
       onNotification: _handleScrollNotification,
